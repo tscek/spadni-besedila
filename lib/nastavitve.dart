@@ -161,6 +161,7 @@ class Nastavitve extends ChangeNotifier {
   static const _predvajajEfekte = 'predvajaj_efekte';
   static const _fxMidiTu = 'fx_midi_tu';
   static const _izhodEfektov = 'izhod_efektov';
+  static const _playbackMedFx = 'playback_med_fx';
   static const _poljaSeznama = 'polja_seznama';
   static const _ikoneSeznama = 'ikone_seznama';
   static const _razvrsti = 'razvrsti';
@@ -271,6 +272,9 @@ class Nastavitve extends ChangeNotifier {
   bool predvajajEfekte = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
   String izhodEfektov = '';
 
+  /// Glasnost playbacka pesmi (v %), dokler igra FX na tej napravi (100 = brez utišanja).
+  int playbackMedFx = 50;
+
   /// Na špilu gre ves MIDI s FX (gumbi FX, XY pad in njegovi gumbi) z vseh naprav na to napravo (privzeto PC).
   bool fxMidiTu = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
@@ -279,6 +283,8 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviHraniEfekte(bool da) => _nastavi(() => hraniEfekte = da, (p) => p.setBool(_hraniEfekte, da));
   Future<void> nastaviPredvajajEfekte(bool da) =>
       _nastavi(() => predvajajEfekte = da, (p) => p.setBool(_predvajajEfekte, da));
+  Future<void> nastaviPlaybackMedFx(int v) =>
+      _nastavi(() => playbackMedFx = v.clamp(0, 100), (p) => p.setInt(_playbackMedFx, v.clamp(0, 100)));
   Future<void> nastaviIzhodEfektov(String id) =>
       _nastavi(() => izhodEfektov = id, (p) => p.setString(_izhodEfektov, id));
 
@@ -377,6 +383,7 @@ class Nastavitve extends ChangeNotifier {
     predvajajEfekte = p.getBool(_predvajajEfekte) ?? d.predvajajEfekte;
     fxMidiTu = p.getBool(_fxMidiTu) ?? d.fxMidiTu;
     izhodEfektov = p.getString(_izhodEfektov) ?? d.izhodEfektov;
+    playbackMedFx = (p.getInt(_playbackMedFx) ?? d.playbackMedFx).clamp(0, 100);
     List<T>? seznam<T extends Enum>(String kljuc, List<T> vrednosti) {
       final s = p.getStringList(kljuc);
       if (s == null) return null;

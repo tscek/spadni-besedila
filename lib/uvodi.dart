@@ -183,6 +183,26 @@ class Predvajanje extends ChangeNotifier {
   /// Pesem, katere zvok igra (ali se pripravlja).
   String? igra;
 
+  /// Utišanje (npr. med FX): 1 = polna glasnost.
+  double _utisanje = 1;
+  double _konec = 1;
+  Timer? _rampa;
+
+  /// Gladko utiša ali vrne glasnost (0–1) v 300 ms.
+  void utisaj(double cilj) {
+    cilj = cilj.clamp(0.0, 1.0);
+    _rampa?.cancel();
+    final zacetek = _utisanje;
+    if (zacetek == cilj) return;
+    var n = 0;
+    _rampa = Timer.periodic(const Duration(milliseconds: 30), (t) {
+      n++;
+      _utisanje = zacetek + (cilj - zacetek) * (n / 10).clamp(0.0, 1.0);
+      if (igra != null) _p?.glasnost(_utisanje * _konec);
+      if (n >= 10) t.cancel();
+    });
+  }
+
   /// Trenutni čas predvajanja (za sledenje vrstici).
   final pozicija = ValueNotifier<Duration>(Duration.zero);
   int _zahteva = 0;
@@ -247,7 +267,8 @@ class Predvajanje extends ChangeNotifier {
     await pl.odpri(bajti, mime);
     if (zahteva != _zahteva) return;
     if (izhod.isNotEmpty) await pl.nastaviIzhod(izhod);
-    await pl.glasnost(1);
+    _konec = 1;
+    await pl.glasnost(_utisanje);
     await pl.transponiraj(transpozicija);
     final konec = doo == null ? null : Duration(milliseconds: (doo * 1000).round());
     await _poz?.cancel();
@@ -260,7 +281,8 @@ class Predvajanje extends ChangeNotifier {
       if (ostane <= Duration.zero) {
         ustavi();
       } else if (ostane < zatemni) {
-        pl.glasnost(ostane.inMilliseconds / zatemni.inMilliseconds);
+        _konec = ostane.inMilliseconds / zatemni.inMilliseconds;
+        pl.glasnost(_konec * _utisanje);
       }
     });
     _kon = pl.konec.listen((_) => ustavi());

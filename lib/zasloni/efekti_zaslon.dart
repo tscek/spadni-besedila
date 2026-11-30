@@ -239,6 +239,22 @@ class _EfektiZaslonState extends State<EfektiZaslon> {
               setState(() {});
             },
           ),
+          ListTile(
+            title: const Text('Playback med FX'),
+            subtitle: const Text('Dokler igra efekt, se playback pesmi na tej napravi utiša na izbrano glasnost.'),
+            trailing: DropdownButton<int>(
+              key: const ValueKey('efekti-playback-med-fx'),
+              value: const [100, 70, 50, 30, 0].contains(n.playbackMedFx) ? n.playbackMedFx : 50,
+              items: [
+                for (final v in const [100, 70, 50, 30, 0])
+                  DropdownMenuItem(value: v, child: Text(v == 100 ? 'brez utišanja' : (v == 0 ? 'tiho' : '$v %'))),
+              ],
+              onChanged: (v) async {
+                await n.nastaviPlaybackMedFx(v ?? 50);
+                setState(() {});
+              },
+            ),
+          ),
           SwitchListTile(
             key: const ValueKey('efekti-fx-midi'),
             title: const Text('FX MIDI iz te naprave'),

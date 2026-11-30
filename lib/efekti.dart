@@ -8,6 +8,67 @@ import 'models.dart';
 import 'nastavitve.dart';
 import 'uvodi.dart';
 
+/// Kdaj se začne dodatni posnetek gumba.
+enum TrenutekFx {
+  pritisk('Ob pritisku'),
+  drzanje('Med držanjem (v zanki, ob izpustu utihne)'),
+  izpust('Ob izpustu'),
+  drugiPritisk('Ob drugem pritisku (pritiski se izmenjujejo)');
+
+  const TrenutekFx(this.opis);
+  final String opis;
+
+  static TrenutekFx iz(String? s) => values.where((v) => v.name == s).firstOrNull ?? pritisk;
+}
+
+/// Dodaten posnetek na gumbu FX (npr. bobni med držanjem, činele ob izpustu).
+@immutable
+class DodatenZvokFx {
+  const DodatenZvokFx({
+    this.efekt = '',
+    this.kdaj = TrenutekFx.pritisk,
+    this.glasnost = 1,
+    this.od = 0,
+    this.doo,
+    this.fadeIn = 0,
+    this.fadeOut = 300,
+    this.zamik = 0,
+  });
+
+  factory DodatenZvokFx.izJson(Map<String, dynamic> j) => DodatenZvokFx(
+    efekt: j['efekt']?.toString() ?? '',
+    kdaj: TrenutekFx.iz(j['kdaj']?.toString()),
+    glasnost: ((j['glasnost'] as num?)?.toDouble() ?? 1).clamp(0, 1),
+    od: (j['od'] as num?)?.toDouble() ?? 0,
+    doo: (j['do'] as num?)?.toDouble(),
+    fadeIn: (j['fadeIn'] as num?)?.toInt() ?? 0,
+    fadeOut: (j['fadeOut'] as num?)?.toInt() ?? 0,
+    zamik: (j['zamik'] as num?)?.toInt() ?? 0,
+  );
+
+  final String efekt;
+  final TrenutekFx kdaj;
+  final double glasnost;
+  final double od;
+  final double? doo;
+  final int fadeIn;
+  final int fadeOut;
+
+  /// Zamik začetka v milisekundah.
+  final int zamik;
+
+  Map<String, dynamic> vJson() => {
+    'efekt': efekt,
+    'kdaj': kdaj.name,
+    if (glasnost < 1) 'glasnost': glasnost,
+    if (od > 0) 'od': od,
+    'do': ?doo,
+    'fadeIn': fadeIn,
+    'fadeOut': fadeOut,
+    if (zamik > 0) 'zamik': zamik,
+  };
+}
+
 /// Kaj gumb FX naredi ob pritisku.
 enum NacinFx {
   enkratno('Enkratno (klik predvaja do konca)'),
@@ -54,6 +115,7 @@ class GumbFx {
     this.ustaviObMenjavi = false,
     this.stran = 0,
     this.mesto = 0,
+    this.dodatni = const [],
   });
 
   factory GumbFx.izJson(Map<String, dynamic> j) => GumbFx(
@@ -75,6 +137,10 @@ class GumbFx {
     ustaviObMenjavi: j['ustaviObMenjavi'] == true,
     stran: (j['stran'] as num?)?.toInt() ?? 0,
     mesto: (j['mesto'] as num?)?.toInt() ?? 0,
+    dodatni: [
+      for (final d in (j['dodatni'] as List?) ?? const [])
+        if (d is Map) DodatenZvokFx.izJson(d.cast<String, dynamic>()),
+    ],
   );
 
   final String id;
@@ -118,7 +184,37 @@ class GumbFx {
   final int stran;
   final int mesto;
 
+  /// Dodatni posnetki z lastnim trenutkom začetka.
+  final List<DodatenZvokFx> dodatni;
+
   bool get imaZvok => efekt.isNotEmpty;
+
+  List<DodatenZvokFx> get _dodatniZZvokom => dodatni.where((d) => d.efekt.isNotEmpty).toList();
+
+  /// Gumb mora poslati tudi izpust (med pritiskom, držanje ali izpust pri dodatnih posnetkih).
+  bool get rabiIzpust =>
+      nacin == NacinFx.medPritiskom ||
+      _dodatniZZvokom.any((d) => d.kdaj == TrenutekFx.drzanje || d.kdaj == TrenutekFx.izpust);
+
+  /// Dodatni posnetek kot samostojen gumb (svoj predvajalnik, ID »gumb#k«).
+  GumbFx dodaten(int k) {
+    final d = dodatni[k];
+    final drzi = d.kdaj == TrenutekFx.drzanje;
+    return GumbFx(
+      id: '$id#$k',
+      ime: ime,
+      barva: barva,
+      nacin: drzi ? NacinFx.medPritiskom : NacinFx.enkratno,
+      zanka: drzi,
+      fadeIn: d.fadeIn,
+      fadeOut: d.fadeOut,
+      efekt: d.efekt,
+      od: d.od,
+      doo: d.doo,
+      glasnost: d.glasnost,
+      ustaviObMenjavi: ustaviObMenjavi,
+    );
+  }
 
   Map<String, dynamic> vJson() => {
     'id': id,
@@ -139,6 +235,7 @@ class GumbFx {
     if (ustaviObMenjavi) 'ustaviObMenjavi': true,
     'stran': stran,
     'mesto': mesto,
+    if (dodatni.isNotEmpty) 'dodatni': [for (final d in dodatni) d.vJson()],
   };
 }
 
@@ -272,6 +369,19 @@ class Efekti extends ChangeNotifier {
   /// Korak pojemanja.
   static const korak = Duration(milliseconds: 25);
 
+  bool _utisano = false;
+
+  /// Med FX se playback pesmi na tej napravi utiša (Nastavitve: playback med FX).
+  @override
+  void notifyListeners() {
+    final igra = _igra.values.any((l) => l.isNotEmpty);
+    if (igra != _utisano) {
+      _utisano = igra;
+      Predvajanje.playback.utisaj(igra ? Nastavitve.aplikacija.playbackMedFx / 100 : 1);
+    }
+    super.notifyListeners();
+  }
+
   final _predvajalniki = <String, PredvajalnikZvoka>{};
   final _nalozeno = <String, String>{};
   final _trajanja = <String, Duration>{};
@@ -284,12 +394,25 @@ class Efekti extends ChangeNotifier {
   double glasnost = 1;
 
   /// Gumbi, ki trenutno igrajo, s pozicijo (zadnja instanca).
-  Map<String, StanjeFx> get stanje => {
-    for (final MapEntry(key: id, value: l) in _igra.entries)
-      if (l.isNotEmpty) id: (pozicija: l.last.pozicija, trajanje: l.last.doo - l.last.od, zanka: l.last.gumb.zanka),
-  };
+  /// Dodatni posnetki štejejo h gumbu; pokaže se tisti, ki bo igral najdlje. Pozicija je od začetka obreza.
+  Map<String, StanjeFx> get stanje {
+    final r = <String, StanjeFx>{};
+    for (final MapEntry(key: id, value: l) in _igra.entries) {
+      if (l.isEmpty) continue;
+      final i = l.last;
+      final s = (pozicija: i.pozicija - i.od, trajanje: i.doo - i.od, zanka: i.gumb.zanka);
+      final gumb = id.split('#').first;
+      final prej = r[gumb];
+      if (prej == null ||
+          (s.zanka && !prej.zanka) ||
+          (!prej.zanka && s.trajanje - s.pozicija > prej.trajanje - prej.pozicija)) {
+        r[gumb] = s;
+      }
+    }
+    return r;
+  }
 
-  bool igra(String id) => _igra[id]?.isNotEmpty ?? false;
+  bool igra(String id) => _igra.keys.any((k) => k == id || k.startsWith('$id#'));
 
   /// Igra in se ne ustavlja (pojemanje ob ustavljanju ne šteje).
   bool _aktiven(String id) => _igra[id]?.any((i) => !i.ustavljam) ?? false;
@@ -313,16 +436,26 @@ class Efekti extends ChangeNotifier {
   /// Vnaprej naloži vse efekte postavitve (da se ob pritisku začnejo takoj).
   Future<void> pripravi() async {
     final p = postavitev();
-    for (final g in p.gumbi) {
-      if (!g.imaZvok || igra(g.id)) continue;
-      try {
-        await _nalozi(g, _predvajalnik(g.id));
-      } catch (e) {
-        debugPrint('FX ${g.ime}: $e');
+    for (final osnovni in p.gumbi) {
+      for (final g in [osnovni, for (var k = 0; k < osnovni.dodatni.length; k++) osnovni.dodaten(k)]) {
+        if (!g.imaZvok || _aktiven(g.id)) continue;
+        try {
+          await _nalozi(g, _predvajalnik(g.id));
+        } catch (e) {
+          debugPrint('FX ${g.ime}: $e');
+        }
       }
     }
-    // Gumbi, ki jih ni več.
-    for (final id in _predvajalniki.keys.where((id) => p.gumb(id) == null && !_zunanji.contains(id)).toList()) {
+    // Gumbi in dodatni posnetki, ki jih ni več.
+    bool obstaja(String id) {
+      final [gumb, ...k] = id.split('#');
+      final g = p.gumb(gumb);
+      if (g == null) return false;
+      return k.isEmpty || (int.tryParse(k.first) ?? 99) < g.dodatni.length;
+    }
+
+    for (final id
+        in _predvajalniki.keys.where((id) => !obstaja(id) && !_zunanji.contains(id.split('#').first)).toList()) {
       await _ustaviGumb(id, takoj: true);
       _predvajalniki.remove(id)?.zapri();
       _nalozeno.remove(id);
@@ -338,9 +471,11 @@ class Efekti extends ChangeNotifier {
     if (g == null) return;
     if (!dol) {
       if (g.nacin == NacinFx.medPritiskom) await _ustaviGumb(id);
+      await _dodatni(g, izpust: true);
       return;
     }
     if (g.ukazi.isNotEmpty) midi?.call(g.ukazi).ignore();
+    await _dodatni(g, izpust: false);
     if (!g.imaZvok) return;
     final igra = _aktiven(id);
     switch (g.nacin) {
@@ -365,12 +500,68 @@ class Efekti extends ChangeNotifier {
     }
   }
 
-  /// Nožno stikalo ali klik brez spusta: pri »med pritiskom« preklopi.
+  /// Nožno stikalo ali klik brez spusta: pri »med pritiskom« in držanju preklopi, izpust sledi takoj.
   Future<void> klik(String id, {GumbFx? gumb}) async {
     final g = gumb ?? postavitev().gumb(id);
     if (g == null) return;
-    if (g.nacin == NacinFx.medPritiskom && _aktiven(id)) return dogodek(id, dol: false, gumb: gumb);
-    return dogodek(id, dol: true, gumb: gumb);
+    if ((g.nacin == NacinFx.medPritiskom && _aktiven(id)) || _drzi(g)) return dogodek(id, dol: false, gumb: gumb);
+    await dogodek(id, dol: true, gumb: gumb);
+    final drzanje = g.nacin == NacinFx.medPritiskom || g.dodatni.any((d) => d.kdaj == TrenutekFx.drzanje);
+    if (g.rabiIzpust && !drzanje) await dogodek(id, dol: false, gumb: gumb);
+  }
+
+  /// Števec pritiskov gumbov z »ob drugem pritisku«.
+  final _pritiski = <String, int>{};
+
+  /// Zamaknjeni začetki dodatnih posnetkov (ob izpustu se prekličejo tisti za držanje).
+  final _zamiki = <String, Timer>{};
+
+  /// Igra ali čaka kakšen posnetek »med držanjem«.
+  bool _drzi(GumbFx g) => [
+    for (var k = 0; k < g.dodatni.length; k++)
+      if (g.dodatni[k].kdaj == TrenutekFx.drzanje) '${g.id}#$k',
+  ].any((id) => _aktiven(id) || _zamiki.containsKey(id));
+
+  /// Dodatni posnetki gumba ob pritisku ali izpustu.
+  Future<void> _dodatni(GumbFx g, {required bool izpust}) async {
+    if (g.dodatni.isEmpty) return;
+    var prvi = true;
+    if (!izpust && g.dodatni.any((d) => d.kdaj == TrenutekFx.drugiPritisk)) {
+      final n = _pritiski[g.id] ?? 0;
+      _pritiski[g.id] = n + 1;
+      prvi = n.isEven;
+    }
+    for (var k = 0; k < g.dodatni.length; k++) {
+      final d = g.dodatni[k];
+      if (d.efekt.isEmpty) continue;
+      final x = g.dodaten(k);
+      if (izpust) {
+        if (d.kdaj == TrenutekFx.drzanje) {
+          _zamiki.remove(x.id)?.cancel();
+          await _ustaviGumb(x.id);
+        }
+        if (d.kdaj == TrenutekFx.izpust) _zacniZ(x, d.zamik);
+      } else {
+        final zdaj = switch (d.kdaj) {
+          TrenutekFx.pritisk || TrenutekFx.drzanje => prvi,
+          TrenutekFx.drugiPritisk => !prvi,
+          TrenutekFx.izpust => false,
+        };
+        if (zdaj) _zacniZ(x, d.zamik);
+      }
+    }
+  }
+
+  void _zacniZ(GumbFx x, int zamik) {
+    _zamiki.remove(x.id)?.cancel();
+    if (zamik <= 0) {
+      _zacni(x).ignore();
+      return;
+    }
+    _zamiki[x.id] = Timer(Duration(milliseconds: zamik), () {
+      _zamiki.remove(x.id);
+      _zacni(x).ignore();
+    });
   }
 
   double _jakost(_Igra i) => (i.gumb.glasnost * glasnost * i.faktor).clamp(0.0, 1.0);

@@ -159,6 +159,67 @@ void main() {
     expect(e.stanje, isEmpty);
   });
 
+  testWidgets('dodatni posnetki: bobni med držanjem, činele ob izpustu, izmenični pritiski, utišan playback', (
+    t,
+  ) async {
+    final e = Efekti.aplikacija;
+    const boben = GumbFx(
+      id: 'boben',
+      ime: 'Boben',
+      dodatni: [
+        DodatenZvokFx(efekt: 'bobni', kdaj: TrenutekFx.drzanje, fadeOut: 0),
+        DodatenZvokFx(efekt: 'cinele', kdaj: TrenutekFx.izpust, fadeOut: 0),
+      ],
+    );
+    const menjava = GumbFx(
+      id: 'menjava',
+      ime: 'Menjava',
+      dodatni: [
+        DodatenZvokFx(efekt: 'a', fadeOut: 0),
+        DodatenZvokFx(efekt: 'b', kdaj: TrenutekFx.drugiPritisk, fadeOut: 0),
+      ],
+    );
+    final p = PostavitevFx.izBesedila(const PostavitevFx(gumbi: [boben, menjava]).vBesedilo());
+    expect(p.gumb('boben')!.dodatni.map((d) => d.kdaj), [TrenutekFx.drzanje, TrenutekFx.izpust]);
+    expect(p.gumb('boben')!.rabiIzpust, isTrue);
+    expect(p.gumb('menjava')!.rabiIzpust, isFalse);
+    final igrano = <String>[];
+    e
+      ..postavitev = (() => p)
+      ..bajti = ((id) async {
+        igrano.add(id);
+        return (bajti: _zvok, vrsta: 'audio/mpeg');
+      });
+    await t.runAsync(e.pripravi);
+    igrano.clear();
+
+    await t.runAsync(() => e.dogodek('boben', dol: true));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    expect(e.igra('boben#0'), isTrue);
+    expect(e.igra('boben#1'), isFalse);
+    expect(e.stanje['boben']!.zanka, isTrue); // na gumbu ∞
+    await t.runAsync(() => e.dogodek('boben', dol: false));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    expect(e.igra('boben#0'), isFalse);
+    expect(e.igra('boben#1'), isTrue);
+    expect(e.stanje['boben']!.trajanje, const Duration(seconds: 10));
+    expect(casFx(const Duration(milliseconds: 41200)), '0:42');
+
+    // Ob drugem pritisku: pritiski se izmenjujejo.
+    await t.runAsync(() => e.dogodek('menjava', dol: true));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    expect(e.igra('menjava#0'), isTrue);
+    expect(e.igra('menjava#1'), isFalse);
+    await t.runAsync(() => e.dogodek('menjava', dol: true));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    expect(e.igra('menjava#1'), isTrue);
+
+    await t.runAsync(e.ustaviVse);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    expect(e.stanje, isEmpty);
+  });
+
   testWidgets('FX na špilu: tablica pošlje ukaz, PC predvaja, vsi vidijo, kaj igra', (t) async {
     Efekti.aplikacija
       ..postavitev = (() => _postavitev)

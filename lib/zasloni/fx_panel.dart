@@ -226,10 +226,17 @@ class _FxPanelState extends State<FxPanel> {
     final admin = widget.baza.jeAdministrator;
     final urejam = admin && FxPrikaz.urejam.value;
     final stran = FxPrikaz.stran.value.clamp(0, fx.strani - 1);
+    // Neprozorno ozadje z izrazito obrobo in senco, da se panel ne zlije z besedilom.
     return Material(
       key: const ValueKey('fx-panel'),
-      elevation: 12,
-      color: tema.colorScheme.surfaceContainerLow,
+      elevation: 16,
+      shadowColor: Colors.black,
+      color: tema.colorScheme.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+        side: BorderSide(color: tema.colorScheme.primary, width: 3),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: SafeArea(
         top: false,
         child: Column(
@@ -426,7 +433,7 @@ class _TipkaFxState extends State<TipkaFx> with SingleTickerProviderStateMixin {
   void _gor() {
     if (!_drzim) return;
     setState(() => _drzim = false);
-    if (widget.gumb.nacin == NacinFx.medPritiskom) ZvokSpila.aplikacija.fx(widget.gumb.id, dol: false);
+    if (widget.gumb.rabiIzpust) ZvokSpila.aplikacija.fx(widget.gumb.id, dol: false);
   }
 
   @override
@@ -446,13 +453,20 @@ class _TipkaFxState extends State<TipkaFx> with SingleTickerProviderStateMixin {
     final napredek = stanje == null || stanje.trajanje <= Duration.zero
         ? null
         : (stanje.pozicija.inMilliseconds / stanje.trajanje.inMilliseconds).clamp(0.0, 1.0);
+    // Koliko še do konca (pri zanki ∞).
+    final ostane = stanje == null
+        ? null
+        : stanje.zanka
+        ? '∞'
+        : casFx(stanje.trajanje - stanje.pozicija);
+    final obroba = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
     final vsebina = AnimatedBuilder(
       animation: _utrip,
       builder: (context, child) => DecoratedBox(
         decoration: BoxDecoration(
           color: Color.lerp(barva, Colors.white, igra ? 0.35 * _utrip.value : 0),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: igra || _drzim ? Colors.white : Colors.transparent, width: igra ? 3 : 2),
+          border: Border.all(color: igra || _drzim ? Colors.white : obroba, width: igra ? 3 : 2),
           boxShadow: igra ? [BoxShadow(color: barva.withValues(alpha: 0.7), blurRadius: 10 + 6 * _utrip.value)] : null,
         ),
         child: child,
@@ -482,6 +496,21 @@ class _TipkaFxState extends State<TipkaFx> with SingleTickerProviderStateMixin {
               ),
             ),
           ),
+          if (ostane != null)
+            Positioned(
+              top: 3,
+              right: 6,
+              child: Text(
+                ostane,
+                key: ValueKey('fx-ostane-${g.id}'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: temna ? Colors.white : Colors.black,
+                ),
+              ),
+            ),
           if (napredek != null)
             Positioned(
               left: 6,
@@ -512,6 +541,12 @@ class _TipkaFxState extends State<TipkaFx> with SingleTickerProviderStateMixin {
       child: vsebina,
     );
   }
+}
+
+/// Preostali čas na gumbu FX (0:42, 1:05).
+String casFx(Duration d) {
+  final s = (d.inMilliseconds / 1000).ceil().clamp(0, 99 * 60);
+  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
 /// Rezultat urejanja gumba.
@@ -586,6 +621,17 @@ class _UrejanjeGumbaFxState extends State<UrejanjeGumbaFx> {
   void _spremeni(GumbFx Function(Map<String, dynamic> j) f) => setState(() => _g = f(_g.vJson()));
 
   GumbFx _z(Map<String, dynamic> j) => GumbFx.izJson(j);
+
+  void _spremeniDodatne(void Function(List<DodatenZvokFx> l) f) {
+    final l = [..._g.dodatni];
+    f(l);
+    _spremeni(
+      (j) => _z({
+        ...j,
+        'dodatni': [for (final d in l) d.vJson()],
+      }),
+    );
+  }
 
   Future<void> _naloziTrajanje() async {
     setState(() {
@@ -805,6 +851,36 @@ class _UrejanjeGumbaFxState extends State<UrejanjeGumbaFx> {
                   value: _g.ustaviObMenjavi,
                   onChanged: (v) => _spremeni((j) => _z({...j, 'ustaviObMenjavi': v})),
                 ),
+              if (!samoZvok) ...[
+                const Divider(height: 24),
+                Text('Dodatni posnetki', style: Theme.of(context).textTheme.titleSmall),
+                Text(
+                  'Vsak ima svoj trenutek začetka, npr. bobni med držanjem in činele ob izpustu.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                for (var k = 0; k < _g.dodatni.length; k++)
+                  _DodatenZvok(
+                    key: ValueKey('fx-dodaten-$k-${_g.dodatni.length}'),
+                    st: k + 1,
+                    zvok: _g.dodatni[k],
+                    efekti: efekti,
+                    onChanged: (d) => _spremeniDodatne((l) => l[k] = d),
+                    onIzbrisi: () => _spremeniDodatne((l) => l.removeAt(k)),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const ValueKey('fx-dodaj-posnetek'),
+                    onPressed: efekti.isEmpty
+                        ? null
+                        : () => _spremeniDodatne(
+                            (l) => l.add(DodatenZvokFx(efekt: efekti.first.id, kdaj: TrenutekFx.izpust)),
+                          ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Dodaj posnetek'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -826,6 +902,178 @@ class _UrejanjeGumbaFxState extends State<UrejanjeGumbaFx> {
           child: const Text('Shrani'),
         ),
       ],
+    );
+  }
+}
+
+/// En dodatni posnetek pri urejanju gumba: efekt, trenutek, zamik, glasnost, pojemanje in obrezovanje.
+class _DodatenZvok extends StatefulWidget {
+  const _DodatenZvok({
+    super.key,
+    required this.st,
+    required this.zvok,
+    required this.efekti,
+    required this.onChanged,
+    required this.onIzbrisi,
+  });
+
+  final int st;
+  final DodatenZvokFx zvok;
+  final List<Efekt> efekti;
+  final ValueChanged<DodatenZvokFx> onChanged;
+  final VoidCallback onIzbrisi;
+
+  @override
+  State<_DodatenZvok> createState() => _DodatenZvokState();
+}
+
+class _DodatenZvokState extends State<_DodatenZvok> {
+  PredvajalnikZvoka? _p;
+  double? _trajanje;
+  String _nalozen = '';
+
+  static const _zamiki = [0, 100, 250, 500, 1000, 2000];
+
+  @override
+  void initState() {
+    super.initState();
+    _nalozi();
+  }
+
+  @override
+  void dispose() {
+    _p?.ustavi();
+    _p?.zapri();
+    super.dispose();
+  }
+
+  Future<void> _nalozi() async {
+    final e = widget.zvok.efekt;
+    if (e.isEmpty || e == _nalozen) return;
+    _nalozen = e;
+    try {
+      final b = await Efekti.aplikacija.bajti?.call(e);
+      if (b == null || !mounted) return;
+      final p = _p ??= PredvajalnikZvoka.tovarna();
+      final d = await p.odpri(b.bajti, b.vrsta);
+      if (mounted) setState(() => _trajanje = d == null ? null : d.inMilliseconds / 1000);
+    } catch (_) {}
+  }
+
+  void _spremeni(Map<String, dynamic> Function(Map<String, dynamic> j) f) {
+    widget.onChanged(DodatenZvokFx.izJson(f(widget.zvok.vJson())));
+  }
+
+  Future<void> _poslusaj() async {
+    final p = _p;
+    if (p == null) return;
+    await p.glasnost(widget.zvok.glasnost);
+    await p.predvajaj(Duration(milliseconds: (widget.zvok.od * 1000).round()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final z = widget.zvok;
+    final t = _trajanje;
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Text('${widget.st}.', style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButton<String>(
+                    key: ValueKey('fx-dodaten-efekt-${widget.st}'),
+                    value: widget.efekti.any((e) => e.id == z.efekt) ? z.efekt : null,
+                    isExpanded: true,
+                    hint: const Text('Izberi efekt'),
+                    items: [for (final e in widget.efekti) DropdownMenuItem(value: e.id, child: Text(e.ime))],
+                    onChanged: (v) {
+                      _spremeni((j) => {...j, 'efekt': v ?? '', 'od': 0, 'do': null});
+                      setState(() => _trajanje = null);
+                      WidgetsBinding.instance.addPostFrameCallback((_) => _nalozi());
+                    },
+                  ),
+                ),
+                IconButton(tooltip: 'Poslušaj', icon: const Icon(Icons.play_arrow), onPressed: _poslusaj),
+                IconButton(tooltip: 'Ustavi', icon: const Icon(Icons.stop), onPressed: () => _p?.ustavi()),
+                IconButton(
+                  tooltip: 'Odstrani posnetek',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: widget.onIzbrisi,
+                ),
+              ],
+            ),
+            DropdownButtonFormField<TrenutekFx>(
+              key: ValueKey('fx-dodaten-kdaj-${widget.st}'),
+              initialValue: z.kdaj,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Začne se'),
+              items: [for (final k in TrenutekFx.values) DropdownMenuItem(value: k, child: Text(k.opis))],
+              onChanged: (v) => _spremeni((j) => {...j, 'kdaj': (v ?? TrenutekFx.pritisk).name}),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _zamiki.contains(z.zamik) ? z.zamik : 0,
+                    decoration: const InputDecoration(labelText: 'Zamik'),
+                    items: [
+                      for (final m in _zamiki) DropdownMenuItem(value: m, child: Text(m == 0 ? 'brez' : '$m ms')),
+                    ],
+                    onChanged: (v) => _spremeni((j) => {...j, 'zamik': v ?? 0}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _Fade(
+                    oznaka: 'Fade in',
+                    ms: z.fadeIn,
+                    onChanged: (v) => _spremeni((j) => {...j, 'fadeIn': v}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _Fade(
+                    oznaka: 'Fade out',
+                    ms: z.fadeOut,
+                    onChanged: (v) => _spremeni((j) => {...j, 'fadeOut': v}),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                const Text('Glasnost'),
+                Expanded(
+                  child: Slider(
+                    value: z.glasnost,
+                    divisions: 20,
+                    label: '${(z.glasnost * 100).round()} %',
+                    onChanged: (v) => _spremeni((j) => {...j, 'glasnost': v}),
+                  ),
+                ),
+              ],
+            ),
+            if (t != null && t > 0) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Obrezovanje: ${casUvoda(z.od)} – ${casUvoda(z.doo ?? t)} (od ${casUvoda(t)})'),
+              ),
+              RangeSlider(
+                values: RangeValues(z.od.clamp(0, t), (z.doo ?? t).clamp(0, t)),
+                max: t,
+                onChanged: (v) => _spremeni((j) => {...j, 'od': v.start, 'do': v.end >= t - 0.05 ? null : v.end}),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
