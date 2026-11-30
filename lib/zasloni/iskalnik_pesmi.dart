@@ -82,9 +82,15 @@ class IzbiraPesmiState extends State<IzbiraPesmi> {
   bool potrdi() {
     final p = izbrana;
     if (p == null) return false;
+    // Enter na PC-ju pride dvakrat (bližnjica in potrditev polja): pesem se odpre ali doda samo enkrat.
+    final zdaj = DateTime.now();
+    if (_zadnjaPotrditev case final t? when zdaj.difference(t) < const Duration(milliseconds: 400)) return true;
+    _zadnjaPotrditev = zdaj;
     widget.odpri(p);
     return true;
   }
+
+  DateTime? _zadnjaPotrditev;
 
   void _pokazi({bool animiraj = true}) {
     final i = _izbrana;
@@ -127,6 +133,12 @@ class IzbiraPesmiState extends State<IzbiraPesmi> {
   @override
   Widget build(BuildContext context) {
     final vrstica = widget.vrstica ?? _privzetaVrstica;
+    // Vrstice ne dobijo fokusa tipkovnice: puščice in Enter vodi izbrana vrstica (bližnjice), sicer bi
+    // fokus tekel vzporedno in Enter bi dodal še pesem, na kateri je fokus.
+    return ExcludeFocus(child: _seznam(context, vrstica));
+  }
+
+  Widget _seznam(BuildContext context, Widget Function(BuildContext, Pesem, bool) vrstica) {
     if (widget.visina case final v?) {
       return ListView.builder(
         controller: _drsnik,
