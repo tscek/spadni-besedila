@@ -141,6 +141,24 @@ Future<void> main(List<String> argumenti) async {
   final navigator = GlobalKey<NavigatorState>();
   if (!Config.prekoVodje) SamodejnoSledenje(spil: spil, baza: baza, prijava: prijava, navigator: navigator);
   // Obvestila špila (npr. rezervni vodja je prevzel vodenje).
+  // Vloga Auto: na WiFi-ju je vodja; poveže se šele, ko član pritisne Poveži.
+  spil.ponujenVodja.addListener(() {
+    final v = spil.ponujenVodja.value;
+    if (v == null) return;
+    spil.ponujenVodja.value = null;
+    sporocila.currentState?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 20),
+        content: Text('Najden vodja${v.ime.isEmpty ? '' : ' ${v.ime}'}.'),
+        action: SnackBarAction(
+          label: 'Poveži',
+          onPressed: () {
+            if (spil.vloga == VlogaSpila.nic) spil.samodejnoSledi(zadnji: v.ws);
+          },
+        ),
+      ),
+    );
+  });
   spil.obvestilo.addListener(() {
     final o = spil.obvestilo.value;
     if (o == null) return;

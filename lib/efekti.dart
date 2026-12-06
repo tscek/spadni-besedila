@@ -21,7 +21,7 @@ enum TrenutekFx {
   static TrenutekFx iz(String? s) => values.where((v) => v.name == s).firstOrNull ?? pritisk;
 }
 
-/// Dodaten posnetek na gumbu FX (npr. bobni med držanjem, činele ob izpustu).
+/// Dodaten vnos na gumbu FX: posnetek (npr. bobni med držanjem, činele ob izpustu) ali MIDI ukazi/makro.
 @immutable
 class DodatenZvokFx {
   const DodatenZvokFx({
@@ -33,6 +33,7 @@ class DodatenZvokFx {
     this.fadeIn = 0,
     this.fadeOut = 300,
     this.zamik = 0,
+    this.ukazi = '',
   });
 
   factory DodatenZvokFx.izJson(Map<String, dynamic> j) => DodatenZvokFx(
@@ -44,6 +45,7 @@ class DodatenZvokFx {
     fadeIn: (j['fadeIn'] as num?)?.toInt() ?? 0,
     fadeOut: (j['fadeOut'] as num?)?.toInt() ?? 0,
     zamik: (j['zamik'] as num?)?.toInt() ?? 0,
+    ukazi: j['ukazi']?.toString() ?? '',
   );
 
   final String efekt;
@@ -57,6 +59,11 @@ class DodatenZvokFx {
   /// Zamik začetka v milisekundah.
   final int zamik;
 
+  /// MIDI ukazi ali makri (ločeni s ;); vnos brez posnetka je samo MIDI.
+  final String ukazi;
+
+  bool get jeMidi => efekt.isEmpty;
+
   Map<String, dynamic> vJson() => {
     'efekt': efekt,
     'kdaj': kdaj.name,
@@ -66,6 +73,7 @@ class DodatenZvokFx {
     'fadeIn': fadeIn,
     'fadeOut': fadeOut,
     if (zamik > 0) 'zamik': zamik,
+    if (ukazi.isNotEmpty) 'ukazi': ukazi,
   };
 }
 
@@ -189,7 +197,7 @@ class GumbFx {
 
   bool get imaZvok => efekt.isNotEmpty;
 
-  List<DodatenZvokFx> get _dodatniZZvokom => dodatni.where((d) => d.efekt.isNotEmpty).toList();
+  List<DodatenZvokFx> get _dodatniZZvokom => dodatni.where((d) => d.efekt.isNotEmpty || d.ukazi.isNotEmpty).toList();
 
   /// Gumb mora poslati tudi izpust (med pritiskom, držanje ali izpust pri dodatnih posnetkih).
   bool get rabiIzpust =>
@@ -506,7 +514,7 @@ class Efekti extends ChangeNotifier {
     if (g == null) return;
     if ((g.nacin == NacinFx.medPritiskom && _aktiven(id)) || _drzi(g)) return dogodek(id, dol: false, gumb: gumb);
     await dogodek(id, dol: true, gumb: gumb);
-    final drzanje = g.nacin == NacinFx.medPritiskom || g.dodatni.any((d) => d.kdaj == TrenutekFx.drzanje);
+    final drzanje = g.nacin == NacinFx.medPritiskom || g.dodatni.any((d) => d.kdaj == TrenutekFx.drzanje && !d.jeMidi);
     if (g.rabiIzpust && !drzanje) await dogodek(id, dol: false, gumb: gumb);
   }
 
@@ -533,7 +541,18 @@ class Efekti extends ChangeNotifier {
     }
     for (var k = 0; k < g.dodatni.length; k++) {
       final d = g.dodatni[k];
-      if (d.efekt.isEmpty) continue;
+      if (d.jeMidi) {
+        // MIDI: držanje in pritisk pošljeta ob pritisku, izpust ob izpustu.
+        final zdaj = izpust
+            ? d.kdaj == TrenutekFx.izpust
+            : switch (d.kdaj) {
+                TrenutekFx.pritisk || TrenutekFx.drzanje => prvi,
+                TrenutekFx.drugiPritisk => !prvi,
+                TrenutekFx.izpust => false,
+              };
+        if (zdaj && d.ukazi.isNotEmpty) _midiZ(d.ukazi, d.zamik);
+        continue;
+      }
       final x = g.dodaten(k);
       if (izpust) {
         if (d.kdaj == TrenutekFx.drzanje) {
@@ -549,6 +568,14 @@ class Efekti extends ChangeNotifier {
         };
         if (zdaj) _zacniZ(x, d.zamik);
       }
+    }
+  }
+
+  void _midiZ(String ukazi, int zamik) {
+    if (zamik <= 0) {
+      midi?.call(ukazi).ignore();
+    } else {
+      Timer(Duration(milliseconds: zamik), () => midi?.call(ukazi).ignore());
     }
   }
 

@@ -18,14 +18,14 @@ import 'preizkus_zaslon.dart';
 import 'urejanje_pesmi.dart';
 
 /// Kaj naprava naredi ob zagonu aplikacije.
-enum PrivzetaVloga { sama, vodja, sledilec }
+enum PrivzetaVloga { auto, sama, vodja, sledilec }
 
 const _kljucVloge = 'vloga_naprave';
 const _kljucVodje = 'zadnji_vodja';
 
 Future<PrivzetaVloga> privzetaVloga() async {
   final v = (await SharedPreferences.getInstance()).getString(_kljucVloge);
-  return PrivzetaVloga.values.where((x) => x.name == v).firstOrNull ?? PrivzetaVloga.sama;
+  return PrivzetaVloga.values.where((x) => x.name == v).firstOrNull ?? PrivzetaVloga.auto;
 }
 
 /// Ob zagonu: vodja začne voditi, sledilec poišče vodjo in se poveže.
@@ -37,8 +37,9 @@ Future<void> zacniPrivzetoVlogo(Spil spil, Baza baza) async {
       await spil.zacniVoditi(baza);
     case PrivzetaVloga.sledilec:
       spil.samodejnoSledi(zadnji: naslovWebSocket(prefs.getString(_kljucVodje) ?? ''));
+    case PrivzetaVloga.auto when !Config.prekoVodje:
+      spil.isciVodjoVOzadju();
     default:
-      if (Nastavitve.aplikacija.samodejnoPovezi && !Config.prekoVodje) spil.isciVodjoVOzadju();
   }
 }
 
@@ -448,6 +449,8 @@ class _IzbiraPrivzeteState extends State<_IzbiraPrivzete> {
     await prefs.setString(_kljucVloge, v.name);
     // Izbira velja takoj, ne šele ob naslednjem zagonu.
     final spil = widget.spil;
+    spil.ponujaj = false;
+    if (v == PrivzetaVloga.auto && !Config.prekoVodje) spil.isciVodjoVOzadju();
     if (v == PrivzetaVloga.vodja && spil.vloga != VlogaSpila.vodja) await spil.zacniVoditi(widget.baza);
     if (v == PrivzetaVloga.sledilec && spil.vloga != VlogaSpila.sledilec) {
       if (spil.vloga == VlogaSpila.vodja) await spil.ustavi();
@@ -468,6 +471,7 @@ class _IzbiraPrivzeteState extends State<_IzbiraPrivzete> {
             selected: {v},
             onSelectionChanged: (x) => _izberi(x.first),
             segments: [
+              const ButtonSegment(value: PrivzetaVloga.auto, label: Text('Auto')),
               const ButtonSegment(value: PrivzetaVloga.sama, label: Text('Sama')),
               ButtonSegment(value: PrivzetaVloga.vodja, label: const Text('Vodja'), enabled: widget.lahkoVodi),
               const ButtonSegment(value: PrivzetaVloga.sledilec, label: Text('Sledilec')),

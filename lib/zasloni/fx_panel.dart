@@ -864,21 +864,30 @@ class _UrejanjeGumbaFxState extends State<UrejanjeGumbaFx> {
                     st: k + 1,
                     zvok: _g.dodatni[k],
                     efekti: efekti,
+                    midi: widget.midi,
                     onChanged: (d) => _spremeniDodatne((l) => l[k] = d),
                     onIzbrisi: () => _spremeniDodatne((l) => l.removeAt(k)),
                   ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const ValueKey('fx-dodaj-posnetek'),
-                    onPressed: efekti.isEmpty
-                        ? null
-                        : () => _spremeniDodatne(
-                            (l) => l.add(DodatenZvokFx(efekt: efekti.first.id, kdaj: TrenutekFx.izpust)),
-                          ),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Dodaj posnetek'),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      key: const ValueKey('fx-dodaj-posnetek'),
+                      onPressed: efekti.isEmpty
+                          ? null
+                          : () => _spremeniDodatne(
+                              (l) => l.add(DodatenZvokFx(efekt: efekti.first.id, kdaj: TrenutekFx.izpust)),
+                            ),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Dodaj posnetek'),
+                    ),
+                    TextButton.icon(
+                      key: const ValueKey('fx-dodaj-midi'),
+                      onPressed: () => _spremeniDodatne((l) => l.add(const DodatenZvokFx())),
+                      icon: const Icon(Icons.piano),
+                      label: const Text('Dodaj MIDI'),
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -913,6 +922,7 @@ class _DodatenZvok extends StatefulWidget {
     required this.st,
     required this.zvok,
     required this.efekti,
+    required this.midi,
     required this.onChanged,
     required this.onIzbrisi,
   });
@@ -920,6 +930,7 @@ class _DodatenZvok extends StatefulWidget {
   final int st;
   final DodatenZvokFx zvok;
   final List<Efekt> efekti;
+  final KnjiznicaMidi midi;
   final ValueChanged<DodatenZvokFx> onChanged;
   final VoidCallback onIzbrisi;
 
@@ -934,6 +945,11 @@ class _DodatenZvokState extends State<_DodatenZvok> {
 
   static const _zamiki = [0, 100, 250, 500, 1000, 2000];
 
+  late final TextEditingController _ukazi = TextEditingController(text: widget.zvok.ukazi)
+    ..addListener(() {
+      if (_ukazi.text != widget.zvok.ukazi) _spremeni((j) => {...j, 'ukazi': _ukazi.text.trim()});
+    });
+
   @override
   void initState() {
     super.initState();
@@ -942,6 +958,7 @@ class _DodatenZvokState extends State<_DodatenZvok> {
 
   @override
   void dispose() {
+    _ukazi.dispose();
     _p?.ustavi();
     _p?.zapri();
     super.dispose();
@@ -971,9 +988,70 @@ class _DodatenZvokState extends State<_DodatenZvok> {
     await p.predvajaj(Duration(milliseconds: (widget.zvok.od * 1000).round()));
   }
 
+  Widget _midi(BuildContext context) {
+    final z = widget.zvok;
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Text('${widget.st}.', style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(width: 8),
+                const Icon(Icons.piano, size: 18),
+                const SizedBox(width: 4),
+                const Expanded(child: Text('MIDI ukazi ali makro')),
+                IconButton(tooltip: 'Odstrani', icon: const Icon(Icons.delete_outline), onPressed: widget.onIzbrisi),
+              ],
+            ),
+            PoljeMidi(
+              key: ValueKey('fx-dodaten-midi-${widget.st}'),
+              oznaka: 'Ukazi ali makri (ločeni s ;)',
+              vnos: _ukazi,
+              knjiznica: widget.midi,
+            ),
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<TrenutekFx>(
+                    key: ValueKey('fx-dodaten-kdaj-${widget.st}'),
+                    initialValue: z.kdaj == TrenutekFx.drzanje ? TrenutekFx.pritisk : z.kdaj,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Pošlje se'),
+                    items: [
+                      for (final k in TrenutekFx.values)
+                        if (k != TrenutekFx.drzanje) DropdownMenuItem(value: k, child: Text(k.opis)),
+                    ],
+                    onChanged: (v) => _spremeni((j) => {...j, 'kdaj': (v ?? TrenutekFx.pritisk).name}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _zamiki.contains(z.zamik) ? z.zamik : 0,
+                    decoration: const InputDecoration(labelText: 'Zamik'),
+                    items: [
+                      for (final m in _zamiki) DropdownMenuItem(value: m, child: Text(m == 0 ? 'brez' : '$m ms')),
+                    ],
+                    onChanged: (v) => _spremeni((j) => {...j, 'zamik': v ?? 0}),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final z = widget.zvok;
+    if (z.jeMidi) return _midi(context);
     final t = _trajanje;
     return Card(
       margin: const EdgeInsets.only(top: 8),

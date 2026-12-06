@@ -280,6 +280,25 @@ void main() {
     await _pocakaj(() => vodja.zahtevanaPesem.value?.pesem == 'b');
   });
 
+  test('vloga Auto: najden vodja se ponudi enkrat, naprava ostane sama', () async {
+    final oglasi = StreamController<NajdenVodja>.broadcast();
+    final spil = Spil(iskalec: () => oglasi.stream);
+    addTearDown(() async {
+      spil.ponujaj = false;
+      await spil.ustavi();
+    });
+    final ponujeni = <String>[];
+    spil.ponujenVodja.addListener(() {
+      if (spil.ponujenVodja.value case final v?) ponujeni.add(v.ime);
+    });
+    spil.isciVodjoVOzadju();
+    oglasi.add((naslov: 'http://10.0.0.5:8765', ime: 'Tomaž'));
+    oglasi.add((naslov: 'http://10.0.0.5:8765', ime: 'Tomaž'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(ponujeni, ['Tomaž']);
+    expect(spil.vloga, VlogaSpila.nic);
+  });
+
   test('sledilec sam najde vodjo in dobi tudi pesmi izven setliste', () async {
     final baza = await _baza();
     final vodja = Spil();

@@ -563,11 +563,18 @@ class Spil extends ChangeNotifier {
     _poslusajVodje();
   }
 
-  /// Vodje, s katerimi se je naprava brez vloge že sama povezala (po izklopu se ne poveže znova).
-  final Set<Uri> _samodejnoZe = {};
+  /// Vodje, ki so bili tej napravi že ponujeni (za istega vodjo ne sprašuje znova).
+  final Set<Uri> _ponujeni = {};
 
-  /// Naprava brez vloge posluša, ali je na WiFi-ju vodja (glej [Nastavitve.samodejnoPovezi]).
+  /// Vloga Auto: naprava je sama, ko na WiFi-ju najde vodjo, pa ponudi povezavo.
+  bool ponujaj = false;
+
+  /// Najden vodja, ki se mu lahko ta naprava pridruži (obvestilo z gumbom Poveži).
+  final ponujenVodja = ValueNotifier<({Uri ws, String ime})?>(null);
+
+  /// Vloga Auto: posluša, ali je na WiFi-ju vodja.
   void isciVodjoVOzadju() {
+    ponujaj = true;
     if (vloga == VlogaSpila.nic) _poslusajVodje();
   }
 
@@ -589,10 +596,9 @@ class Spil extends ChangeNotifier {
         }
         // Samodejno samo, dokler ni povezave; z izbranim vodjo ostane povezan, tudi če se oglaša še kdo.
         if (ws != _naslovVodje && vloga == VlogaSpila.sledilec && !povezan) sledi(ws);
-        // Naprava brez vloge: z vodjo na WiFi-ju se poveže sama (vsakič le enkrat, da ročni izklop velja).
-        if (vloga == VlogaSpila.nic && Nastavitve.aplikacija.samodejnoPovezi && _samodejnoZe.add(ws)) {
-          samodejnoSledi(zadnji: ws);
-          obvestilo.value = 'Na WiFi-ju je vodja${v.ime.isEmpty ? '' : ' ${v.ime}'}: sledim mu.';
+        // Vloga Auto: ponudi povezavo z vodjo (za vsakega le enkrat); brez potrditve ostane sama.
+        if (vloga == VlogaSpila.nic && ponujaj && _ponujeni.add(ws)) {
+          ponujenVodja.value = (ws: ws, ime: v.ime);
         }
       },
       onError: (Object e) {
@@ -828,6 +834,8 @@ class Spil extends ChangeNotifier {
     pomikamVsem = false;
     pomik.value = null;
     notifyListeners();
+    // Vloga Auto: po koncu špila spet posluša, ali je kje vodja.
+    if (ponujaj) _poslusajVodje();
   }
 }
 

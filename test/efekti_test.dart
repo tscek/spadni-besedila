@@ -218,6 +218,27 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
     expect(e.stanje, isEmpty);
+
+    // MIDI kot dodaten vnos: ob pritisku in ob izpustu.
+    final midi = <String>[];
+    const luc = GumbFx(
+      id: 'luc2',
+      ime: 'Luč',
+      dodatni: [
+        DodatenZvokFx(ukazi: 'CC 1 20 127'),
+        DodatenZvokFx(ukazi: 'Makro luči', kdaj: TrenutekFx.izpust),
+      ],
+    );
+    final p2 = PostavitevFx.izBesedila(const PostavitevFx(gumbi: [luc]).vBesedilo());
+    expect(p2.gumb('luc2')!.dodatni.first.jeMidi, isTrue);
+    expect(p2.gumb('luc2')!.rabiIzpust, isTrue);
+    e
+      ..postavitev = (() => p2)
+      ..midi = ((u) async => midi.add(u));
+    await t.runAsync(() => e.dogodek('luc2', dol: true));
+    expect(midi, ['CC 1 20 127']);
+    await t.runAsync(() => e.dogodek('luc2', dol: false));
+    expect(midi, ['CC 1 20 127', 'Makro luči']);
   });
 
   testWidgets('FX na špilu: tablica pošlje ukaz, PC predvaja, vsi vidijo, kaj igra', (t) async {
