@@ -511,44 +511,76 @@ class Risbe {
     final zapis = (await _shramba.beriBesedilo(_kljucOd)) ?? '';
     final i = zapis.lastIndexOf('|');
     final od = i >= 0 && zapis.substring(0, i) == clan ? zapis.substring(i + 1) : '1970-01-01T00:00:00.000Z';
-    final odgovor = await a.risbe(skupne: skupne, od: od);
+    // Prekinjena uskladitev (npr. slaba povezava): nadaljujemo pri istem delu, ne od začetka.
+    final prej = _beriNadaljevanje(await _shramba.beriBesedilo(_kljucNadaljuj), '$clan|$od');
+    Map<String, dynamic> odgovor;
+    try {
+      odgovor = await a.risbe(skupne: skupne, od: od, zeton: prej?.zeton);
+    } on ApiNapaka catch (_) {
+      if (prej == null) rethrow;
+      // Žeton je potekel: začnemo znova.
+      await _shramba.izbrisi(_kljucNadaljuj);
+      odgovor = await a.risbe(skupne: skupne, od: od);
+    }
     final novaSkripta = odgovor['_od'] == true;
     // Starejša skripta ne pozna skupnih risb in vrne osebne: teh ne prepišemo med skupne.
     if (skupne && odgovor['_skupne'] != true) {
       throw StateError('skripta ne vrača skupnih risb (uvedi novo različico)');
     }
-    final streznik = {
-      ...(skupne || novaSkripta ? ((odgovor['risbe'] as Map?) ?? const {}).cast<String, dynamic>() : odgovor),
-    };
-    // Veliko risb: strežnik jih vrača po delih.
-    var zeton = odgovor['zeton'];
-    obNapredku?.call(streznik.length);
-    for (var i = 0; zeton is String && zeton.isNotEmpty && i < 200; i++) {
-      final del = await a.risbe(skupne: skupne, od: od, zeton: zeton);
-      streznik.addAll(((del['risbe'] as Map?) ?? const {}).cast<String, dynamic>());
-      zeton = del['zeton'];
-      obNapredku?.call(streznik.length);
-    }
+    // Pri nadaljevanju velja čas začetka uskladitve, da se ne izgubi nič, kar se je medtem spremenilo.
+    final cas = prej?.cas ?? odgovor['cas']?.toString();
     var zapisanih = 0;
-    for (final e in streznik.entries) {
-      if (neposlano.contains(e.key) || e.value is! Map) continue;
-      final vsebina = (e.value as Map)['vsebina']?.toString() ?? '';
-      if (vsebina.isEmpty) continue;
-      final Risba nova;
-      try {
-        nova = Risba.izBesedila(vsebina);
-      } catch (_) {
-        // pokvarjena ali tuja datoteka v mapi risb: preskočimo jo, ostale se prenesejo
-        continue;
+    var prejetih = 0;
+    // Vsak del se zapiše takoj, z njim pa tudi, kje nadaljevati.
+    Future<void> zapisiDel(Map<String, dynamic> del) async {
+      prejetih += del.length;
+      for (final e in del.entries) {
+        if (neposlano.contains(e.key) || e.value is! Map) continue;
+        final vsebina = (e.value as Map)['vsebina']?.toString() ?? '';
+        if (vsebina.isEmpty) continue;
+        final Risba nova;
+        try {
+          nova = Risba.izBesedila(vsebina);
+        } catch (_) {
+          // pokvarjena ali tuja datoteka v mapi risb: preskočimo jo, ostale se prenesejo
+          continue;
+        }
+        final lokalna = await nalozi(e.key);
+        if (nova.spremenjeno.isAfter(lokalna.spremenjeno)) {
+          await _shramba.pisiBesedilo(_kljuc(e.key), vsebina);
+          zapisanih++;
+        }
       }
-      final lokalna = await nalozi(e.key);
-      if (nova.spremenjeno.isAfter(lokalna.spremenjeno)) {
-        await _shramba.pisiBesedilo(_kljuc(e.key), vsebina);
-        zapisanih++;
-      }
+      obNapredku?.call(prejetih);
     }
-    if (novaSkripta && odgovor['cas'] is String) await _shramba.pisiBesedilo(_kljucOd, '$clan|${odgovor['cas']}');
+
+    await zapisiDel({
+      ...(skupne || novaSkripta ? ((odgovor['risbe'] as Map?) ?? const {}).cast<String, dynamic>() : odgovor),
+    });
+    var zeton = odgovor['zeton'];
+    for (var k = 0; zeton is String && zeton.isNotEmpty && k < 500; k++) {
+      await _shramba.pisiBesedilo(_kljucNadaljuj, jsonEncode({'kje': '$clan|$od', 'zeton': zeton, 'cas': cas}));
+      final del = await a.risbe(skupne: skupne, od: od, zeton: zeton);
+      await zapisiDel(((del['risbe'] as Map?) ?? const {}).cast<String, dynamic>());
+      zeton = del['zeton'];
+    }
+    await _shramba.izbrisi(_kljucNadaljuj);
+    if (novaSkripta && cas != null) await _shramba.pisiBesedilo(_kljucOd, '$clan|$cas');
     return zapisanih;
+  }
+
+  String get _kljucNadaljuj => '$_mapa/_nadaljuj.txt';
+}
+
+/// Shranjeno nadaljevanje prekinjene uskladitve, če velja za isto uskladitev ([kje]).
+({String zeton, String? cas})? _beriNadaljevanje(String? s, String kje) {
+  if (s == null || s.isEmpty) return null;
+  try {
+    final j = jsonDecode(s) as Map;
+    if (j['kje'] != kje || j['zeton'] is! String) return null;
+    return (zeton: j['zeton'] as String, cas: j['cas']?.toString());
+  } catch (_) {
+    return null;
   }
 }
 
@@ -627,27 +659,50 @@ class RisbeClanov {
   }
 
   /// Pošlje risbe s špila, nato prenese risbe vseh članov (novejše zamenjajo starejše).
+  /// Nova skripta jih vrača po delih; vsak del se zapiše takoj, prekinjena uskladitev pa nadaljuje.
   Future<void> sinhroniziraj(Api a) async {
     api = a;
     await posljiNeposlane();
     // Prenesemo le risbe, spremenjene od zadnje uskladitve; prvič vse (od začetka časa).
-    final od = await _shramba.beriBesedilo(_kljucOd);
-    final odgovor = await a.risbeClanov(od: (od == null || od.isEmpty) ? '1970-01-01T00:00:00.000Z' : od);
-    final novaSkripta = odgovor['_od'] == true;
-    final streznik = novaSkripta ? ((odgovor['risbe'] as Map?) ?? const {}).cast<String, dynamic>() : odgovor;
-    final vse = await _nalozi();
-    for (final clan in streznik.entries) {
-      final lokalno = vse.putIfAbsent(clan.key, () => {});
-      for (final r in (clan.value as Map).entries) {
-        final nova = (r.value as Map).cast<String, dynamic>();
-        final stara = lokalno[r.key] as Map?;
-        if (stara != null && stara['neposlano'] == true) continue;
-        lokalno[r.key as String] = {'vsebina': nova['vsebina'], 'spremenjeno': nova['spremenjeno']};
-      }
+    final zadnje = await _shramba.beriBesedilo(_kljucOd);
+    final od = (zadnje == null || zadnje.isEmpty) ? '1970-01-01T00:00:00.000Z' : zadnje;
+    final prej = _beriNadaljevanje(await _shramba.beriBesedilo(_kljucNadaljuj), od);
+    Map<String, dynamic> odgovor;
+    try {
+      odgovor = await a.risbeClanov(od: od, nadaljuj: prej?.zeton);
+    } on ApiNapaka catch (_) {
+      if (prej == null) rethrow;
+      await _shramba.izbrisi(_kljucNadaljuj);
+      odgovor = await a.risbeClanov(od: od);
     }
-    await _zapisi();
+    final novaSkripta = odgovor['_od'] == true;
+    final vse = await _nalozi();
+    Future<void> zapisiDel(Map<String, dynamic> streznik) async {
+      for (final clan in streznik.entries) {
+        final lokalno = vse.putIfAbsent(clan.key, () => {});
+        for (final r in (clan.value as Map).entries) {
+          final nova = (r.value as Map).cast<String, dynamic>();
+          final stara = lokalno[r.key] as Map?;
+          if (stara != null && stara['neposlano'] == true) continue;
+          lokalno[r.key as String] = {'vsebina': nova['vsebina'], 'spremenjeno': nova['spremenjeno']};
+        }
+      }
+      await _zapisi();
+    }
+
+    await zapisiDel(novaSkripta ? ((odgovor['risbe'] as Map?) ?? const {}).cast<String, dynamic>() : odgovor);
+    var naprej = odgovor['nadaljuj'];
+    for (var k = 0; naprej is String && naprej.isNotEmpty && k < 500; k++) {
+      await _shramba.pisiBesedilo(_kljucNadaljuj, jsonEncode({'kje': od, 'zeton': naprej}));
+      final del = await a.risbeClanov(od: od, nadaljuj: naprej);
+      await zapisiDel(((del['risbe'] as Map?) ?? const {}).cast<String, dynamic>());
+      naprej = del['nadaljuj'];
+    }
+    await _shramba.izbrisi(_kljucNadaljuj);
     if (novaSkripta && odgovor['cas'] is String) await _shramba.pisiBesedilo(_kljucOd, odgovor['cas'] as String);
   }
+
+  static const _kljucNadaljuj = 'risbe/_clani_nadaljuj.txt';
 }
 
 double _zaokrozi(double v) => (v * 10000).roundToDouble() / 10000;

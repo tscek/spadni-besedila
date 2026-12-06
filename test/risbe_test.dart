@@ -143,4 +143,54 @@ void main() {
     expect(poslano.single['skupna'], isTrue);
     expect((await skupne.izvozi(['refren', 'ni']))['risbe'], contains('refren'));
   });
+
+  test('prekinjena uskladitev skupnih risb nadaljuje pri istem delu', () async {
+    final mapa = await Directory.systemTemp.createTemp('nadaljuj');
+    addTearDown(() => mapa.delete(recursive: true));
+    final risba = _primer()..spremenjeno = DateTime.utc(2030);
+    final klici = <String?>[];
+    var pade = true;
+    final api = Api(
+      () async => 'zeton',
+      url: 'https://example.com/exec',
+      client: MockClient((r) async {
+        final naprej = r.url.queryParameters['nadaljuj'];
+        klici.add(naprej);
+        if (naprej == null) {
+          return http.Response(
+            jsonEncode({
+              '_od': true,
+              '_skupne': true,
+              'cas': '2030-01-01T00:00:00.000Z',
+              'risbe': {
+                'a': {'vsebina': risba.vBesedilo()},
+              },
+              'zeton': 'T2',
+            }),
+            200,
+          );
+        }
+        if (pade) throw http.ClientException('Connection closed while receiving data');
+        return http.Response(
+          jsonEncode({
+            '_od': true,
+            '_skupne': true,
+            'cas': '2031-01-01T00:00:00.000Z',
+            'risbe': {
+              'b': {'vsebina': risba.vBesedilo()},
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    final skupne = Risbe(ShrambaDatoteke(() async => mapa), skupne: true);
+    await expectLater(skupne.sinhroniziraj(api), throwsA(isA<NiPovezave>()));
+    expect((await skupne.nalozi('a')).prazna, isFalse); // prvi del je že shranjen
+    pade = false;
+    klici.clear();
+    expect(await skupne.sinhroniziraj(api), 1); // samo b, a se ne prenaša znova
+    expect(klici, ['T2']);
+    expect((await skupne.povzetek()).usklajeno, endsWith('2030-01-01T00:00:00.000Z')); // čas začetka uskladitve
+  });
 }

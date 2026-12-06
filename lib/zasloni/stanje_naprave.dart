@@ -116,6 +116,7 @@ class _StanjeNapraveZaslonState extends State<StanjeNapraveZaslon> {
       ('Skupne risbe', _risbe(_skupne)),
       ('Zadnja osvežitev', baza.zadnjaOsvezitev?.toLocal().toString().split('.').first ?? 'še nikoli'),
       if (baza.neposlano.isNotEmpty) ('Neposlane spremembe', '${baza.neposlano.length}'),
+      if (baza.risbeClanovStanje case final r?) ('Risbe članov za špil', r),
       if (baza.stanje != null) ('Sporočilo osvežitve', baza.stanje!),
       if (baza.napaka != null) ('Napaka osvežitve', baza.napaka!),
     ];

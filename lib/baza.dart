@@ -458,6 +458,17 @@ class Baza extends ChangeNotifier {
     return s.length > 120 ? '${s.substring(0, 120)} …' : s;
   }
 
+  /// Kaj se med osvežitvijo trenutno prenaša (hkrati), za napis stanja.
+  final _delo = <String, String>{};
+
+  void _javiDelo() {
+    if (_delo.isNotEmpty) stanje = 'Prenašam: ${_delo.values.join(' · ')} …';
+    notifyListeners();
+  }
+
+  /// Vodja: risbe članov za špil se prenašajo v ozadju (null = končano brez napake).
+  String? risbeClanovStanje;
+
   Future<void> osvezi(Api api) async {
     if (osvezujem) return;
     osvezujem = true;
@@ -515,64 +526,86 @@ class Baza extends ChangeNotifier {
           }
           koncanih++;
           napredek = koncanih / manjkajo.length;
-          stanje = 'Prenašam PDF-je: $koncanih od ${manjkajo.length} …';
-          notifyListeners();
+          _delo['pdf'] = 'PDF $koncanih/${manjkajo.length}';
+          _javiDelo();
         }
+        _delo.remove('pdf');
+        _javiDelo();
       }
 
-      await Future.wait(List.generate(hkratniPrenosi, (_) => delavec()));
-
-      for (final v in VrstaZvoka.values) {
-        if (!Nastavitve.aplikacija.hrani(v)) continue;
-        stanje = 'Prenašam: ${v.ime} …';
-        notifyListeners();
-        await prenesiZvoke(api, v);
+      Future<void> zvoki() async {
+        for (final v in VrstaZvoka.values) {
+          if (!Nastavitve.aplikacija.hrani(v)) continue;
+          _delo['zvok'] = v.ime.toLowerCase();
+          _javiDelo();
+          await prenesiZvoke(api, v);
+        }
+        if (Nastavitve.aplikacija.hraniEfekte) {
+          _delo['zvok'] = 'efekti';
+          _javiDelo();
+          await prenesiEfekte(api);
+        }
+        _delo.remove('zvok');
+        _javiDelo();
       }
-      if (Nastavitve.aplikacija.hraniEfekte) {
-        stanje = 'Prenašam: efekti …';
-        notifyListeners();
-        await prenesiEfekte(api);
-      }
 
-      napredek = null;
-      stanje = 'Usklajujem risbe …';
-      notifyListeners();
       String? risbeNapaka;
       var prenesenihRisb = 0;
-      void obRisbah(int n) {
-        stanje = 'Usklajujem risbe: ${prenesenihRisb + n} prenesenih …';
-        notifyListeners();
+      Future<void> usklajujRisbe() async {
+        void obRisbah(int n) {
+          _delo['risbe'] = 'risbe ${prenesenihRisb + n}';
+          _javiDelo();
+        }
+
+        _delo['risbe'] = 'risbe';
+        _javiDelo();
+        // Osebne in skupne hkrati.
+        Future<void> osebne() async {
+          try {
+            prenesenihRisb += await risbe.sinhroniziraj(api, clan: clanId, obNapredku: obRisbah);
+          } catch (e) {
+            risbeNapaka = '${risbeNapaka ?? ''} Tvojih risb ni bilo mogoče uskladiti (${_kratko(e)}).'.trim();
+          }
+        }
+
+        Future<void> skupne() async {
+          try {
+            prenesenihRisb += await risbeSkupne.sinhroniziraj(api, obNapredku: obRisbah);
+          } catch (e) {
+            risbeNapaka = '${risbeNapaka ?? ''} Skupnih risb ni bilo mogoče uskladiti (${_kratko(e)}).'.trim();
+          }
+        }
+
+        await Future.wait([osebne(), skupne()]);
+        _delo.remove('risbe');
+        _javiDelo();
       }
 
-      try {
-        prenesenihRisb += await risbe.sinhroniziraj(api, clan: clanId, obNapredku: obRisbah);
-      } catch (e) {
-        risbeNapaka = 'Tvojih risb ni bilo mogoče uskladiti (${_kratko(e)}).';
-      }
-      try {
-        prenesenihRisb += await risbeSkupne.sinhroniziraj(api, obNapredku: obRisbah);
-      } catch (e) {
-        risbeNapaka = '${risbeNapaka ?? ''} Skupnih risb ni bilo mogoče uskladiti (${_kratko(e)}).'.trim();
-      }
-      String? risbeClanovNapaka;
+      // PDF-ji, zvoki in risbe gredo hkrati, ne drug za drugim.
+      _delo.clear();
+      await Future.wait([...List.generate(hkratniPrenosi, (_) => delavec()), zvoki(), usklajujRisbe()]);
+      napredek = null;
+
+      // Risbe članov za špil (vodja) gredo v ozadje: aplikacija je uporabna takoj.
       if (smeVoditi && !Config.prekoVodje) {
-        stanje = 'Prenašam risbe članov za špil …';
-        notifyListeners();
-        try {
-          await risbeClanov.sinhroniziraj(api);
-        } on ApiNapaka catch (e) {
-          risbeClanovNapaka = e.sporocilo.contains('Neznana akcija')
-              ? 'Skripta še nima risb članov za špil (uvedi novo različico).'
-              : 'Risb članov za špil ni bilo mogoče prenesti.';
-        } catch (_) {
-          risbeClanovNapaka = 'Risb članov za špil ni bilo mogoče prenesti.';
-        }
+        risbeClanovStanje = 'Prenašam risbe članov za špil …';
+        unawaited(
+          risbeClanov
+              .sinhroniziraj(api)
+              .then((_) => risbeClanovStanje = null)
+              .catchError((Object e) {
+                risbeClanovStanje = e is ApiNapaka && e.sporocilo.contains('Neznana akcija')
+                    ? 'Skripta še nima risb članov za špil (uvedi novo različico).'
+                    : 'Risb članov za špil ni bilo mogoče prenesti (${_kratko(e)}). Poskusi znova z Osveži.';
+                return null;
+              })
+              .whenComplete(notifyListeners),
+        );
       }
       stanje = [
         ?zavrnjene,
         if (neuspeli.isNotEmpty) '${neuspeli.length} PDF-jev ni bilo mogoče prenesti.',
         ?risbeNapaka,
-        ?risbeClanovNapaka,
       ].join(' ');
       if (stanje!.isEmpty) {
         stanje = null;

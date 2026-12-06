@@ -94,7 +94,8 @@ class Api {
 
   /// Vodja: risbe članov njegovih skupin {član: {pesem: {vsebina, spremenjeno}}}.
   /// Z [od] nova skripta vrne samo spremenjene: {_od: true, cas, risbe: {...}}.
-  Future<Map<String, dynamic>> risbeClanov({String? od}) => _get({'akcija': 'risbeClanov', 'od': ?od});
+  Future<Map<String, dynamic>> risbeClanov({String? od, String? nadaljuj}) =>
+      _get({'akcija': 'risbeClanov', 'od': ?od, 'nadaljuj': ?nadaljuj});
 
   /// Vodja: shrani risbo, ki jo je član naredil na špilu (na iPadu prek vodje).
   Future<void> risbaZa(String clan, String pesem, String vsebina) =>
