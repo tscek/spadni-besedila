@@ -223,6 +223,14 @@ class Api {
   Future<Map<String, dynamic>> preimenujPosnetek(String id, String ime) =>
       _post({'akcija': 'posnetekIme', 'id': id, 'ime': ime});
 
+  /// Osebni posnetek postane skupni ali obratno (avtor ali administrator); vrne {vrstica}.
+  Future<Map<String, dynamic>> posnetekSkupno(String id, bool skupno) =>
+      _post({'akcija': 'posnetekSkupno', 'id': id, 'skupno': skupno});
+
+  /// Povezava za poslušanje: [dni] 1, 7, 30, 0 = brez roka, -1 = prekliči; vrne {vrstica, povezava}.
+  Future<Map<String, dynamic>> deliPosnetek(String id, int dni) =>
+      _post({'akcija': 'posnetekDeli', 'id': id, 'dni': dni});
+
   /// Izbriše posnetek (svojega; administrator tudi tuje skupne).
   Future<Map<String, dynamic>> izbrisiPosnetek(String id) => _post({'akcija': 'posnetekIzbrisi', 'id': id});
 

@@ -38,6 +38,7 @@ import 'neposlano.dart';
 import 'utrip_tempa.dart';
 import 'urejanje_pesmi.dart';
 import 'youtube.dart';
+import 'celozaslonsko_gumb.dart';
 
 class PesemZaslon extends StatefulWidget {
   const PesemZaslon({
@@ -1239,6 +1240,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
           ],
         ),
         actions: [
+          const CelozaslonskoGumb(),
           _pomicnaOrodja(context, [
             if (_neshranjenZoom)
               IconButton(

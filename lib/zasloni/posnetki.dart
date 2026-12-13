@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:record/record.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
@@ -400,6 +402,120 @@ class _OknoPosnetkovState extends State<OknoPosnetkov> {
       ..add(_zvocnik.konec.listen((_) => mounted && _zanka == _Zanka.brez ? setState(() => _predvajam = null) : null));
   }
 
+  String _opisDeljenja(PosnetekPesmi p) {
+    final t = DateTime.tryParse(p.deljenoDo)?.toLocal();
+    return t == null
+        ? 'deljen s povezavo'
+        : 'deljen do ${t.day}. ${t.month}. ${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// Meni posnetka: naslov, skupni/osebni, deljenje s povezavo, brisanje.
+  Widget? _meni(PosnetekPesmi p) {
+    final b = widget.baza;
+    final svoj = b.smeIzbrisatiPosnetek(p);
+    final naStrezniku = p.driveId.isNotEmpty && widget.api != null;
+    final deli = b.smeDelitiPosnetek(p) && naStrezniku;
+    if (!svoj && !deli) return null;
+    return PopupMenuButton<String>(
+      key: ValueKey('meni-posnetka-${p.id}'),
+      tooltip: 'Možnosti posnetka',
+      onSelected: (v) => switch (v) {
+        'ime' => _preimenuj(p),
+        'skupno' => _preklopiSkupno(p),
+        'deli' => _deli(p),
+        'preklici' => _prekliciDeljenje(p),
+        'izbrisi' => _izbrisi(p),
+        _ => null,
+      },
+      itemBuilder: (context) => [
+        if (svoj)
+          const PopupMenuItem(
+            value: 'ime',
+            child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Popravi naslov')),
+          ),
+        if (svoj && naStrezniku)
+          PopupMenuItem(
+            value: 'skupno',
+            child: ListTile(
+              leading: Icon(p.skupno ? Icons.person_outline : Icons.groups_outlined),
+              title: Text(p.skupno ? 'Naredi osebnega' : 'Naredi skupnega'),
+            ),
+          ),
+        if (deli)
+          const PopupMenuItem(
+            value: 'deli',
+            child: ListTile(leading: Icon(Icons.link), title: Text('Deli povezavo')),
+          ),
+        if (deli && p.deljen)
+          const PopupMenuItem(
+            value: 'preklici',
+            child: ListTile(leading: Icon(Icons.link_off), title: Text('Prekliči deljenje')),
+          ),
+        if (svoj)
+          const PopupMenuItem(
+            value: 'izbrisi',
+            child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Izbriši')),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _preklopiSkupno(PosnetekPesmi p) async {
+    final api = widget.api;
+    if (api == null) return;
+    try {
+      await widget.baza.posnetekSkupno(api, p.id, !p.skupno);
+      _sporoci(p.skupno ? 'Posnetek je zdaj osebni.' : 'Posnetek je zdaj skupni (vidijo ga vsi).');
+    } catch (e) {
+      _sporoci('Ni uspelo: $e');
+    }
+  }
+
+  Future<void> _deli(PosnetekPesmi p) async {
+    final api = widget.api;
+    if (api == null) return;
+    final dni = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Deli posnetek s povezavo'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text('Kdorkoli s povezavo ga lahko posluša (brez prijave).'),
+          ),
+          for (final (d, napis) in const [(1, '1 dan'), (7, '7 dni'), (30, '30 dni'), (0, 'Brez roka')])
+            SimpleDialogOption(
+              key: ValueKey('deli-$d'),
+              onPressed: () => Navigator.pop(context, d),
+              child: Text(napis),
+            ),
+        ],
+      ),
+    );
+    if (dni == null) return;
+    try {
+      final povezava = await widget.baza.deliPosnetek(api, p.id, dni);
+      if (povezava.isEmpty) return;
+      // Povezava gre tudi v odložišče (na računalniku jo kar prilepiš).
+      await Clipboard.setData(ClipboardData(text: povezava));
+      _sporoci('Povezava je kopirana.');
+      await SharePlus.instance.share(ShareParams(text: povezava, subject: p.ime.isEmpty ? 'Posnetek' : p.ime));
+    } catch (e) {
+      _sporoci('Deljenje ni uspelo: $e');
+    }
+  }
+
+  Future<void> _prekliciDeljenje(PosnetekPesmi p) async {
+    final api = widget.api;
+    if (api == null) return;
+    try {
+      await widget.baza.deliPosnetek(api, p.id, -1);
+      _sporoci('Povezava ne velja več.');
+    } catch (e) {
+      _sporoci('Ni uspelo: $e');
+    }
+  }
+
   Future<void> _izbrisi(PosnetekPesmi p) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -549,25 +665,10 @@ class _OknoPosnetkovState extends State<OknoPosnetkov> {
                                 if (p.velikostKb > 0) '${p.velikostKb} KB',
                                 if (p.clan.isNotEmpty) 'Posnel: ${widget.baza.imeClanaZ(p.clan)}',
                                 if (p.driveId.isEmpty) 'čaka na pošiljanje',
+                                if (p.deljen) _opisDeljenja(p),
                               ].join(' · '),
                             ),
-                            trailing: widget.baza.smeIzbrisatiPosnetek(p)
-                                ? Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: 'Popravi naslov',
-                                        icon: const Icon(Icons.edit_outlined),
-                                        onPressed: () => _preimenuj(p),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Izbriši',
-                                        icon: const Icon(Icons.delete_outline),
-                                        onPressed: () => _izbrisi(p),
-                                      ),
-                                    ],
-                                  )
-                                : null,
+                            trailing: _meni(p),
                           ),
                       ],
                     ),

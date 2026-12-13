@@ -1209,6 +1209,22 @@ class Baza extends ChangeNotifier {
     if (api != null) _posljiVOzadju(api);
   }
 
+  /// Osebni posnetek v skupnega ali obratno (rabi internet, datoteka se premakne na Drivu).
+  Future<void> posnetekSkupno(Api api, String id, bool skupno) async {
+    final odg = await api.posnetekSkupno(id, skupno);
+    if (odg['vrstica'] case final Map v) await _zamenjajVrstico('Posnetki', v.cast<String, dynamic>());
+  }
+
+  /// Deli posnetek s povezavo (glej [Api.deliPosnetek]); vrne povezavo (prazno ob preklicu).
+  Future<String> deliPosnetek(Api api, String id, int dni) async {
+    final odg = await api.deliPosnetek(id, dni);
+    if (odg['vrstica'] case final Map v) await _zamenjajVrstico('Posnetki', v.cast<String, dynamic>());
+    return besedilo(odg['povezava']);
+  }
+
+  /// Skupni posnetek sme deliti vsak član, osebnega avtor ali administrator.
+  bool smeDelitiPosnetek(PosnetekPesmi p) => p.skupno || smeIzbrisatiPosnetek(p);
+
   /// Ali sme član izbrisati ali preimenovati posnetek (svojega; administrator vse).
   bool smeIzbrisatiPosnetek(PosnetekPesmi p) => p.clan == clanId || jeAdministrator;
 

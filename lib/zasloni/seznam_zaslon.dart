@@ -29,6 +29,7 @@ import 'neposlano.dart';
 import 'urejanje_pesmi.dart';
 import 'urejanje_setliste.dart';
 import 'fx_panel.dart';
+import 'celozaslonsko_gumb.dart';
 
 class SeznamZaslon extends StatefulWidget {
   const SeznamZaslon({
@@ -366,6 +367,7 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
         ),
         actions: [
           IkonaNeposlanih(baza: baza, prijava: widget.prijava),
+          const CelozaslonskoGumb(),
           if (_vMapi) _razvrscanje(),
           RundaGumb(baza: baza),
           // FX (efekti in XY pad) je na dosegu tudi v seznamu (če ni skrit v nastavitvah orodne vrstice).

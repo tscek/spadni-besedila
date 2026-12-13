@@ -6,6 +6,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'api.dart';
 import 'config.dart';
 import 'baza.dart';
+import 'celozaslonsko_web.dart' if (dart.library.io) 'celozaslonsko_io.dart';
 import 'posodobitev.dart';
 import 'posodobitev_windows_web.dart' if (dart.library.io) 'posodobitev_windows_io.dart';
 import 'prijava.dart';
@@ -31,6 +32,7 @@ Future<void> main(List<String> argumenti) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Windows: nova različica iz začasne mape zamenja datoteke in zažene posodobljeno aplikacijo.
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) await dokoncajNamestitev(argumenti);
+  await zacniCelozaslonsko();
   final prijava = Prijava();
   final baza = Baza();
   final posodobitev = Posodobitev();

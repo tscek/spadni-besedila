@@ -591,6 +591,7 @@ class PosnetekPesmi {
     this.velikostKb = 0,
     this.driveId = '',
     this.cas,
+    this.deljenoDo = '',
   });
 
   factory PosnetekPesmi.izVrstice(Zapis r) => PosnetekPesmi(
@@ -604,6 +605,7 @@ class PosnetekPesmi {
     velikostKb: int.tryParse(besedilo(r['Velikost (KB)'])) ?? 0,
     driveId: besedilo(r['Drive ID']),
     cas: DateTime.tryParse(besedilo(r['Čas']))?.toLocal(),
+    deljenoDo: besedilo(r['Deljeno do']),
   );
 
   final String id;
@@ -625,6 +627,16 @@ class PosnetekPesmi {
   final String driveId;
   final DateTime? cas;
 
+  /// Deljen s povezavo: do kdaj (ISO čas), »brez roka« ali prazno (ni deljen).
+  final String deljenoDo;
+
+  /// Povezava velja (rok še ni potekel).
+  bool get deljen {
+    if (deljenoDo.isEmpty) return false;
+    final t = DateTime.tryParse(deljenoDo);
+    return t == null || t.isAfter(DateTime.now());
+  }
+
   Zapis vVrstico() => {
     'ID': id,
     'Pesem': pesem,
@@ -636,6 +648,7 @@ class PosnetekPesmi {
     'Velikost (KB)': velikostKb,
     'Drive ID': driveId,
     'Čas': cas?.toUtc().toIso8601String() ?? '',
+    if (deljenoDo.isNotEmpty) 'Deljeno do': deljenoDo,
   };
 }
 
