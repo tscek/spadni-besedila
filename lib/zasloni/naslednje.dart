@@ -540,6 +540,7 @@ Future<void> pokaziNaslednje(
                             ? null
                             : () {
                                 Navigator.pop(context);
+                                spil.preskociDo(p.id);
                                 odpri(p);
                               },
                         trailing: Row(

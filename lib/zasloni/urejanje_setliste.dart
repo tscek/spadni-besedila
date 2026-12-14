@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../baza.dart';
 import '../models.dart';
+import '../filtri.dart';
+import '../nastavitve.dart';
+import 'iskalnik_pesmi.dart';
 import 'oznake.dart';
+import 'pesem_zaslon.dart';
 import 'urejanje_pesmi.dart';
 
 /// Nova setlista ali urejanje obstoječe. Ob shranjevanju vrne [Setlista], ob brisanju null.
@@ -87,6 +91,7 @@ class _UrejanjeSetlisteZaslonState extends State<UrejanjeSetlisteZaslon> with Od
           mapa: _mapa,
           izbrane: {for (final v in _pesmi) v.pesem.id},
           onIzbrana: _dodaj,
+          api: widget.api,
         ),
       ),
     );
@@ -288,15 +293,18 @@ class _UrejanjeSetlisteZaslonState extends State<UrejanjeSetlisteZaslon> with Od
           }),
           itemBuilder: (context, i) {
             final v = _pesmi[i];
+            // Isti podatki kot na seznamu pesmi; opomba playliste nad njimi.
+            final d = podatkiVrsticePesmi(context, widget.baza, v.pesem, pred: v.opomba);
             return ListTile(
               key: ObjectKey(v),
               leading: SizedBox(width: 28, child: Text('${i + 1}.', textAlign: TextAlign.right)),
               title: NaslovZOznakami(pesem: v.pesem),
-              subtitle: v.opomba.isEmpty ? null : Text(v.opomba),
+              subtitle: d.podnaslov,
               onTap: () => _opomba(v),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  d.zadaj,
                   IconButton(
                     tooltip: 'Odstrani',
                     icon: const Icon(Icons.close),
@@ -318,8 +326,9 @@ class _UrejanjeSetlisteZaslonState extends State<UrejanjeSetlisteZaslon> with Od
 }
 
 /// Iskanje in dodajanje pesmi v setlisto; ostane odprto za več pesmi.
+/// Vrstice imajo iste podatke kot seznam pesmi, z razvrščanjem in hitrimi filtri kot v mapi.
 class _IzbiraPesmi extends StatefulWidget {
-  const _IzbiraPesmi({required this.baza, required this.izbrane, required this.onIzbrana, this.mapa});
+  const _IzbiraPesmi({required this.baza, required this.izbrane, required this.onIzbrana, this.mapa, this.api});
 
   final Baza baza;
 
@@ -327,6 +336,7 @@ class _IzbiraPesmi extends StatefulWidget {
   final String? mapa;
   final Set<String> izbrane;
   final void Function(Pesem) onIzbrana;
+  final Api? api;
 
   @override
   State<_IzbiraPesmi> createState() => _IzbiraPesmiState();
@@ -334,6 +344,10 @@ class _IzbiraPesmi extends StatefulWidget {
 
 class _IzbiraPesmiState extends State<_IzbiraPesmi> {
   final _iskanje = TextEditingController();
+  IzbraniFiltri _izbrani = const {};
+
+  /// Isti ključ kot na seznamu pesmi: razvrščanje in filtri so skupni z mapo.
+  String get _kljuc => widget.mapa ?? PesemZaslon.vse;
 
   @override
   void dispose() {
@@ -341,49 +355,103 @@ class _IzbiraPesmiState extends State<_IzbiraPesmi> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final zadetki = widget.baza.pesmiMape(widget.mapa).where((p) => p.ustreza(_iskanje.text)).toList();
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextField(
-            controller: _iskanje,
-            autofocus: true,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Išči po kodi, naslovu ali izvajalcu',
-              prefixIcon: const Icon(Icons.search),
-              border: const OutlineInputBorder(),
-              isDense: true,
-              suffixIcon: IconButton(
-                tooltip: 'Končano',
-                icon: const Icon(Icons.check),
-                onPressed: () => Navigator.pop(context),
-              ),
+  Widget _razvrscanje() {
+    final n = Nastavitve.aplikacija;
+    final (izbrano, padajoce) = n.razvrscanjeMape(_kljuc);
+    return PopupMenuButton<PoljePesmi>(
+      key: const ValueKey('izbira-razvrsti'),
+      tooltip: 'Razvrsti',
+      icon: const Icon(Icons.sort),
+      onSelected: (polje) => n.nastaviRazvrscanje(polje, polje == izbrano && !padajoce, mapa: _kljuc),
+      itemBuilder: (_) => [
+        for (final polje in PoljePesmi.values)
+          CheckedPopupMenuItem(
+            value: polje,
+            checked: polje == izbrano,
+            child: Text(
+              '${polje == PoljePesmi.koda ? 'Vrstni red v bazi' : polje.ime}'
+              '${polje == izbrano ? ' ${padajoce ? '↓' : '↑'}' : ''}',
             ),
           ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: zadetki.length,
-            itemBuilder: (context, i) {
-              final p = zadetki[i];
-              final dodana = widget.izbrane.contains(p.id);
-              return ListTile(
-                title: NaslovZOznakami(pesem: p),
-                subtitle: p.izvajalec.isEmpty ? null : Text(p.izvajalec),
-                trailing: Icon(dodana ? Icons.check_circle : Icons.add_circle_outline),
-                onTap: () {
-                  widget.onIzbrana(p);
-                  setState(() => widget.izbrane.add(p.id));
-                },
-              );
-            },
-          ),
-        ),
       ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baza = widget.baza;
+    return ListenableBuilder(
+      listenable: Listenable.merge([Nastavitve.aplikacija, baza]),
+      builder: (context, _) {
+        final vMapi = baza.pesmiMape(widget.mapa);
+        final (polje, padajoce) = Nastavitve.aplikacija.razvrscanjeMape(_kljuc);
+        final zadetki = vMapi.where((p) => ustrezaFiltrom(p, _izbrani, baza) && p.ustreza(_iskanje.text)).toList()
+          ..sort((a, b) => padajoce ? polje.primerjaj(b, a) : polje.primerjaj(a, b));
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 4, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _iskanje,
+                      autofocus: true,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: 'Išči po kodi, naslovu ali izvajalcu',
+                        prefixIcon: const Icon(Icons.search),
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          tooltip: 'Končano',
+                          icon: const Icon(Icons.check),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _razvrscanje(),
+                ],
+              ),
+            ),
+            if (vMapi.isNotEmpty)
+              HitriFiltri(
+                baza: baza,
+                pesmi: vMapi,
+                mapa: _kljuc,
+                api: () => widget.api,
+                izbrani: _izbrani,
+                vse: true,
+                vednoGumb: false,
+                spremeni: (i) => setState(() => _izbrani = i),
+              ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: zadetki.length,
+                itemBuilder: (context, i) {
+                  final p = zadetki[i];
+                  final dodana = widget.izbrane.contains(p.id);
+                  final d = podatkiVrsticePesmi(context, baza, p);
+                  return ListTile(
+                    key: ValueKey('izbira-${p.id}'),
+                    title: NaslovZOznakami(pesem: p),
+                    subtitle: d.podnaslov,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [d.zadaj, Icon(dodana ? Icons.check_circle : Icons.add_circle_outline)],
+                    ),
+                    onTap: () {
+                      widget.onIzbrana(p);
+                      setState(() => widget.izbrane.add(p.id));
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

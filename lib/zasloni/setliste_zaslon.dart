@@ -291,6 +291,7 @@ class SetlistaZaslon extends StatelessWidget {
           floatingActionButton: vrsta.isEmpty
               ? null
               : FloatingActionButton.extended(
+                  key: const ValueKey('playlista-zacni'),
                   onPressed: () => _igraj(context, s, 0),
                   icon: const Icon(Icons.play_arrow),
                   label: const Text('Začni'),
@@ -359,9 +360,9 @@ class SetlistaZaslon extends StatelessWidget {
     );
   }
 
-  /// Igranje od pesmi [zacetek]: pesem se odpre kot vsaka druga (čakalna vrsta ostane ista).
-  /// Brez špila (npr. v testih) ostane igranje po setlisti.
-  void _igraj(BuildContext context, Setlista s, int zacetek) {
+  /// Igranje od pesmi [zacetek]: čakalna vrsta postane cela playlista, pesmi pred [zacetek] so preskočene
+  /// (nazaj gre po playlisti). Če so v vrsti druge pesmi, najprej vpraša. Brez špila ostane igranje po setlisti.
+  Future<void> _igraj(BuildContext context, Setlista s, int zacetek) async {
     final spil = this.spil;
     final vrsta = baza.pesmiSetlist[s.id] ?? const <SetlistaPesem>[];
     final pesem = zacetek < vrsta.length ? baza.pesem(vrsta[zacetek].pesem) : null;
@@ -373,6 +374,8 @@ class SetlistaZaslon extends StatelessWidget {
       );
       return;
     }
+    if (!Config.samoKlicaji && !await _vCakalnoVrsto(context, spil, baza, s, pesem)) return;
+    if (!context.mounted) return;
     if (pokaziVsemKotSledilec(context, spil: spil, baza: baza, prijava: prijava, pesem: pesem)) return;
     final pesmi = [for (final v in vrsta) ?baza.pesem(v.pesem)];
     Navigator.of(context).push(
@@ -389,6 +392,54 @@ class SetlistaZaslon extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Klik v playlisti: čakalna vrsta se zamenja s playlisto, [pesem] je naslednja (prejšnje so preskočene).
+/// Če so v vrsti pesmi, ki jih ni v playlisti, vpraša: zamenjaj, samo odpri pesem ali prekliči (false).
+Future<bool> _vCakalnoVrsto(BuildContext context, Spil spil, Baza baza, Setlista s, Pesem pesem) async {
+  final pesmi = _pesmiPlayliste(baza, s);
+  final v = pesmi.toSet();
+  final drugih = spil.naslednje.where((n) => !v.contains(n.pesem)).length;
+  final messenger = ScaffoldMessenger.of(context);
+  if (drugih > 0) {
+    final izbira = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Zamenjam čakalno vrsto?'),
+        content: Text(
+          'V čakalni vrsti je ${spil.naslednje.length} pesmi, $drugih od teh ni v tej playlisti. '
+          'Čakalna vrsta se pri vseh zamenja s playlisto.',
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('playlista-samo-odpri'),
+            onPressed: () => Navigator.pop(context, 'odpri'),
+            child: const Text('Samo odpri pesem'),
+          ),
+          FilledButton(
+            key: const ValueKey('playlista-zamenjaj-vrsto'),
+            onPressed: () => Navigator.pop(context, 'zamenjaj'),
+            child: const Text('Zamenjaj'),
+          ),
+        ],
+      ),
+    );
+    if (izbira == null) return false;
+    if (izbira == 'odpri') return true;
+  }
+  final stara = spil.naslednje;
+  spil.nastaviVrsto(pesmi);
+  spil.preskociDo(pesem.id);
+  if (drugih > 0) {
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text('Čakalna vrsta zamenjana: ${s.ime} (${pesmi.length} pesmi)'),
+        action: SnackBarAction(label: 'Razveljavi', onPressed: () => spil.obnoviVrsto(stara)),
+      ),
+    );
+  }
+  return true;
 }
 
 /// Igranje po setlisti: pesem čez cel zaslon; pesmi playliste so v iskalniku označene, naprej in nazaj z nožnim stikalom ali podrsajem.

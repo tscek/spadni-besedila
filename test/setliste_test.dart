@@ -364,6 +364,64 @@ void main() {
     expect(spil.naslednje.map((n) => n.pesem), ['a', 'b']);
   });
 
+  test('čakalna vrsta: skok naprej preskoči pesmi, nazaj gre po vrsti', () {
+    final s = Spil();
+    s.dodajVse(['a', 'b', 'c', 'd', 'e']);
+    s.prikazujem(const StanjeSpila(pesem: 'x'));
+    s.preskociDo('d');
+    s.prikazujem(const StanjeSpila(pesem: 'd'));
+    expect(s.naslednje.map((n) => n.pesem), ['e']);
+    expect(s.nazaj(), 'c');
+    s.prikazujem(const StanjeSpila(pesem: 'c'));
+    expect(s.naslednje.map((n) => n.pesem), ['d', 'e']);
+    expect(s.nazaj(), 'b');
+    s.prikazujem(const StanjeSpila(pesem: 'b'));
+    expect(s.naslednje.map((n) => n.pesem), ['c', 'd', 'e']);
+    // Brez skoka (npr. iz iskalnika) gre iz vrste samo odprta pesem.
+    s.prikazujem(const StanjeSpila(pesem: 'e'));
+    expect(s.naslednje.map((n) => n.pesem), ['c', 'd']);
+  });
+
+  testWidgets('klik v playlisti zamenja čakalno vrsto; z drugimi pesmimi v vrsti najprej vpraša', (tester) async {
+    late Baza baza;
+    await tester.runAsync(() async => baza = (await _baza()).$1);
+    final spil = Spil(streznik: () => null, iskalec: () => const Stream.empty());
+    spil.dodajNaslednjo(const Naslednja(pesem: 'zzz'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SetlistaZaslon(setlista: baza.setliste.first, baza: baza, prijava: Prijava(), spil: spil),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BELO OBLEKO'));
+    await tester.pumpAndSettle();
+    // Samo odpri: vrsta ostane.
+    await tester.tap(find.byKey(const ValueKey('playlista-samo-odpri')));
+    await tester.pump();
+    expect(spil.naslednje.map((n) => n.pesem), ['zzz']);
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(PesemZaslon))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('BELO OBLEKO'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('playlista-zamenjaj-vrsto')));
+    await tester.pumpAndSettle();
+    // Playlista je c, a, b: c je preskočena, a odprta.
+    expect(spil.naslednje.map((n) => n.pesem), ['b']);
+    expect(spil.nazaj(), 'c');
+    Navigator.of(tester.element(find.byType(PesemZaslon))).pop();
+    await tester.pumpAndSettle();
+
+    // Vrsta je zdaj iz playliste: brez vprašanja.
+    spil.nastaviVrsto(['a']);
+    await tester.tap(find.byKey(const ValueKey('playlista-zacni')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    // Začni: cela playlista, prva (c) je odprta.
+    expect(spil.naslednje.map((n) => n.pesem), ['a', 'b']);
+  });
+
   test('čakalna vrsta: premik, dodaj vse in nazaj samo po pravem koraku nazaj', () {
     final s = Spil();
     s.dodajVse(['a', 'b', 'c']);

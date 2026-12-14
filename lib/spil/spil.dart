@@ -251,8 +251,24 @@ class Spil extends ChangeNotifier {
   /// Nazaj na prejšnjo pesem: trenutna gre spet na prvo mesto vrste, če je prišla iz nje. To naredi samo
   /// vodja (ali naprava brez špila), torej pesem, ki jo vidijo vsi; sledilec, ki pogleda nazaj le pri sebi,
   /// skupne vrste ne spremeni.
+  ///
+  /// Skok naprej ([preskociDo]): pesmi pred to v vrsti so preskočene. Gredo iz vrste v zgodovino, zato gre
+  /// nazaj na prejšnjo po vrsti (in se ta spet vrne v vrsto).
   void prikazujem(StanjeSpila s) {
     _prikazano = s;
+    final preskok = _preskokDo == s.pesem;
+    _preskokDo = null;
+    if (preskok) {
+      final i = naslednje.indexWhere((x) => x.pesem == s.pesem);
+      if (i > 0) {
+        final preskocene = naslednje.sublist(0, i);
+        for (final x in preskocene) {
+          if (_zgodovina.lastOrNull != x.pesem) _zgodovina.add(x.pesem);
+          if (vloga != VlogaSpila.sledilec) _izVrste[x.pesem] = x;
+        }
+        if (vloga != VlogaSpila.sledilec) _nastaviNaslednje(naslednje.sublist(i));
+      }
+    }
     final n = _zgodovina.length;
     final nazaj = _nazajNa == s.pesem;
     _nazajNa = null;
@@ -291,6 +307,11 @@ class Spil extends ChangeNotifier {
 
   /// Pesem, na katero gre ta naprava nazaj (ko se odpre, je to korak nazaj, ne nova pesem).
   String? _nazajNa;
+
+  /// Klik na pesem v čakalni vrsti: ko se [pesem] odpre, so pesmi pred njo v vrsti preskočene.
+  void preskociDo(String pesem) => _preskokDo = pesem;
+
+  String? _preskokDo;
 
   /// Doda pesem v čakalno vrsto (lahko vsak): na konec ali z [naPrvo] na prvo mesto.
   /// Pesem, ki je že v vrsti, se premakne. Sledilec jo pošlje vodji, ta pa vrsto vsem.
@@ -332,6 +353,7 @@ class Spil extends ChangeNotifier {
         'ukaz': 'prikazi',
         'stanje': s.zOdprl(kdo).vJson(),
         if (_nazajNa == s.pesem) 'nazaj': true,
+        if (_preskokDo == s.pesem) 'preskok': true,
       });
     } else {
       zahtevanaPesem.value = s;
@@ -434,6 +456,8 @@ class Spil extends ChangeNotifier {
       final s = StanjeSpila.izJson((j['stanje'] as Map).cast<String, dynamic>());
       // Sledilec je šel nazaj: trenutna pesem se vrne v vrsto, če je prišla iz nje.
       if (j['nazaj'] == true) _nazajNa = s.pesem;
+      // Sledilec je skočil naprej po vrsti: pesmi pred to so preskočene.
+      if (j['preskok'] == true) _preskokDo = s.pesem;
       zahtevanaPesem.value = s;
       _javiOdprl(s);
       return;
