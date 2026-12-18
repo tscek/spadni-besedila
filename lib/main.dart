@@ -153,6 +153,10 @@ Future<void> main(List<String> argumenti) async {
   if (!Config.prekoVodje) SamodejnoSledenje(spil: spil, baza: baza, prijava: prijava, navigator: navigator);
   // Obvestila špila (npr. rezervni vodja je prevzel vodenje).
   // Vloga Auto: na WiFi-ju je vodja; poveže se šele, ko član pritisne Poveži.
+  // Ključ za internet pride s prvo osvežitvijo: Auto takrat začne iskati vodjo tudi prek interneta.
+  baza.addListener(() {
+    if (spil.ponujaj && spil.vloga == VlogaSpila.nic) spil.isciVodjoVOzadju();
+  });
   spil.ponujenVodja.addListener(() {
     final v = spil.ponujenVodja.value;
     if (v == null) return;

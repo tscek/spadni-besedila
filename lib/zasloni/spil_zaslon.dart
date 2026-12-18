@@ -29,8 +29,12 @@ Future<PrivzetaVloga> privzetaVloga() async {
 }
 
 /// Ob zagonu: vodja začne voditi, sledilec poišče vodjo in se poveže.
+/// Spletna različica (npr. iPad v Safariju) vodje na WiFi-ju ne more iskati, prek interneta pa ga najde.
 Future<void> zacniPrivzetoVlogo(Spil spil, Baza baza) async {
-  if (kIsWeb) return;
+  if (kIsWeb) {
+    if (!Config.prekoVodje) spil.isciVodjoVOzadju();
+    return;
+  }
   final prefs = await SharedPreferences.getInstance();
   switch (await privzetaVloga()) {
     case PrivzetaVloga.vodja when baza.smeVoditi && spil.lahkoVodi:
