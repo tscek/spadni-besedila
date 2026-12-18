@@ -469,6 +469,34 @@ void main() {
     expect(vNaslovu('BELO OBLEKO'), findsOneWidget);
   });
 
+  testWidgets('tap z dvema prstoma odpre iskanje, zoom (premik prstov) ne', (tester) async {
+    late Baza baza;
+    await tester.runAsync(() async => baza = (await _baza()).$1);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PesemZaslon(pesem: baza.pesem('a')!, baza: baza, prijava: Prijava()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final sredina = tester.getCenter(find.byType(PesemZaslon));
+    // Zoom: prsta se razmakneta.
+    var a = await tester.startGesture(sredina - const Offset(30, 0), pointer: 1);
+    var b = await tester.startGesture(sredina + const Offset(30, 0), pointer: 2);
+    await a.moveBy(const Offset(-60, 0));
+    await b.moveBy(const Offset(60, 0));
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Zapri'), findsNothing);
+    // Tap z dvema prstoma.
+    a = await tester.startGesture(sredina - const Offset(30, 0), pointer: 3);
+    b = await tester.startGesture(sredina + const Offset(30, 0), pointer: 4);
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Zapri'), findsOneWidget);
+  });
+
   testWidgets('urejanje setliste: brez vnosa s kodo, seznam setlist', (tester) async {
     late Baza baza;
     late Api api;
@@ -549,7 +577,7 @@ void main() {
     spil.dobi(const StanjeSpila(pesem: 'b'));
     await tester.pumpAndSettle();
     expect(vNaslovu('BOG TE ŽIVI'), findsOneWidget);
-    expect(find.byTooltip('Povezan z vodjo'), findsOneWidget);
+    expect(find.byTooltip('Povezan z vodjo prek WiFi-ja'), findsOneWidget);
 
     spil.dobi(const StanjeSpila(pesem: 'a', setlista: 'x', indeks: 1));
     await tester.pumpAndSettle();

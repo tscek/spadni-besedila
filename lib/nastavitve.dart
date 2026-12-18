@@ -148,6 +148,7 @@ class Nastavitve extends ChangeNotifier {
   static const _rezerva = 'rezervni_vodja';
   static const _utripTempa = 'utrip_tempa';
   static const _zaslon = 'zaslon_prizgan';
+  static const _velikostGumbov = 'velikost_gumbov';
   static const _usmeritev = 'usmeritev';
   static const _uvodi = 'uvodi';
   static const _hraniUvode = 'hrani_uvode';
@@ -242,6 +243,11 @@ class Nastavitve extends ChangeNotifier {
 
   /// Zaslon se med uporabo aplikacije ne ugasne.
   bool zaslonPrizgan = true;
+
+  /// Velikost gumbov v orodni vrstici (1 = običajni), za lažje tapkanje na špilu.
+  double velikostGumbov = 1;
+
+  static final velikostiGumbov = <double, String>{1.0: 'Običajni', 1.25: 'Večji', 1.5: 'Največji'};
 
   /// Zaklep usmeritve zaslona.
   Usmeritev usmeritev = Usmeritev.samodejno;
@@ -366,6 +372,10 @@ class Nastavitve extends ChangeNotifier {
     rezervniVodja = p.getBool(_rezerva) ?? d.rezervniVodja;
     utripTempa = p.getBool(_utripTempa) ?? d.utripTempa;
     zaslonPrizgan = p.getBool(_zaslon) ?? d.zaslonPrizgan;
+    velikostGumbov = switch (p.getDouble(_velikostGumbov)) {
+      final v? when velikostiGumbov.containsKey(v) => v,
+      _ => d.velikostGumbov,
+    };
     usmeritev = Usmeritev.values.asNameMap()[p.getString(_usmeritev)] ?? d.usmeritev;
     uvodi = p.getBool(_uvodi) ?? d.uvodi;
     hraniUvode = p.getBool(_hraniUvode) ?? d.hraniUvode;
@@ -694,6 +704,11 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviIzhodZvoka(String v) {
     izhodZvoka = v;
     return _shrani((p) => p.setString(_izhodZvoka, v));
+  }
+
+  Future<void> nastaviVelikostGumbov(double v) {
+    velikostGumbov = v;
+    return _shrani((p) => p.setDouble(_velikostGumbov, v));
   }
 
   Future<void> nastaviZaslonPrizgan(bool v) {

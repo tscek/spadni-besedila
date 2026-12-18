@@ -105,6 +105,24 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
             ],
           ),
           _p(
+            'Velikost gumbov orodna vrstica večji',
+            (c) => [
+              ListTile(
+                title: const Text('Velikost gumbov'),
+                subtitle: const Text('Gumbi v orodni vrstici (iskanje, Špil …), za lažje tapkanje na tej napravi'),
+                trailing: DropdownButton<double>(
+                  key: const ValueKey('velikost-gumbov'),
+                  value: n.velikostGumbov,
+                  onChanged: (v) => v == null ? null : n.nastaviVelikostGumbov(v),
+                  items: [
+                    for (final e in Nastavitve.velikostiGumbov.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _p(
             'Usmeritev zaslona pokončno ležeče',
             (c) => [
               ListTile(

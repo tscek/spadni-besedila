@@ -145,27 +145,54 @@ class SpilGumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Spletna različica z interneta (https) se z vodjo na WiFi-ju ne sme povezati: ponudi prehod na naslov vodje.
-    if (kIsWeb && !Config.prekoVodje) {
-      return IconButton(tooltip: 'Špil', onPressed: () => _odpriVodjo(context), icon: const Icon(Icons.cast));
-    }
     return ListenableBuilder(
       listenable: spil,
       builder: (context, _) {
-        // Samo ikona: vodja zelen s številom sledilcev, povezan sledilec zelen, brez povezave rdeč,
-        // padla povezava utripa rdeče, dokler se ne obnovi.
+        // Spletna različica z interneta (https) se z vodjo na WiFi-ju ne sme povezati: ponudi prehod na naslov
+        // vodje. Prek interneta se poveže sama (Auto), takrat je gumb kot drugje.
+        if (kIsWeb && !Config.prekoVodje && spil.vloga == VlogaSpila.nic) {
+          return IconButton(tooltip: 'Špil', onPressed: () => _odpriVodjo(context), icon: const Icon(Icons.cast));
+        }
+        // Samo ikona: vodja s številom sledilcev (zeleno WiFi, modro internet), povezan sledilec zelen
+        // (WiFi) ali moder (internet), brez povezave rdeč, padla povezava utripa rdeče, dokler se ne obnovi.
         const zelena = Color(0xFF43A047);
+        const modra = Color(0xFF1E88E5);
         final rdeca = Theme.of(context).colorScheme.error;
+        final internet = spil.sledilcevPrekInterneta;
+        final wifi = spil.sledilcev - internet;
         final (ikona, barva, opis) = switch (spil.vloga) {
-          VlogaSpila.vodja => (Icons.cast_connected, zelena, 'Vodim, sledi ${spil.sledilcev}'),
-          VlogaSpila.sledilec when spil.povezan => (Icons.cast_connected, zelena, 'Povezan z vodjo'),
+          VlogaSpila.vodja => (
+            Icons.cast_connected,
+            zelena,
+            'Vodim, sledi ${spil.sledilcev}${internet > 0 ? ' (WiFi $wifi, internet $internet)' : ''}',
+          ),
+          VlogaSpila.sledilec when spil.povezan && spil.prekInterneta => (
+            Icons.cast_connected,
+            modra,
+            'Povezan z vodjo prek interneta',
+          ),
+          VlogaSpila.sledilec when spil.povezan => (Icons.cast_connected, zelena, 'Povezan z vodjo prek WiFi-ja'),
           VlogaSpila.sledilec when spil.prekinjeno => (Icons.cast, rdeca, 'Povezava z vodjo je padla'),
           VlogaSpila.sledilec => (Icons.cast, rdeca, 'Iščem vodjo'),
           VlogaSpila.nic => (Icons.cast, Theme.of(context).colorScheme.onSurfaceVariant, 'Špil'),
         };
         Widget ikonaGumba = Icon(ikona, color: barva);
         if (spil.vloga == VlogaSpila.vodja) {
-          ikonaGumba = Badge(label: Text('${spil.sledilcev}'), backgroundColor: zelena, child: ikonaGumba);
+          // Dve številki: zelena za WiFi, modra za internet (modra le, ko je kdo prek interneta).
+          ikonaGumba = Badge(
+            key: const ValueKey('sledilci-wifi'),
+            label: Text('$wifi'),
+            backgroundColor: zelena,
+            child: internet == 0
+                ? ikonaGumba
+                : Badge(
+                    key: const ValueKey('sledilci-internet'),
+                    label: Text('$internet'),
+                    backgroundColor: modra,
+                    alignment: AlignmentDirectional.bottomEnd,
+                    child: ikonaGumba,
+                  ),
+          );
         }
         if (spil.vloga == VlogaSpila.sledilec && spil.prekinjeno) ikonaGumba = _Utripa(child: ikonaGumba);
         return IconButton(tooltip: opis, onPressed: () => _meni(context), icon: ikonaGumba);
@@ -187,7 +214,8 @@ class SpilGumb extends StatelessWidget {
           children: [
             const Text(
               'Ta stran se z vodjo ne more povezati. Odpri naslov, ki ga vodja vidi pod '
-              'Špil → Pokaži kodo za iPade (ali skeniraj kodo). Biti moraš na istem WiFi-ju.',
+              'Špil → Pokaži kodo za iPade (ali skeniraj kodo). Biti moraš na istem WiFi-ju.\n\n'
+              'Prek interneta se ta stran z vodjo poveže sama, ko je član prijavljen in vodja vodi.',
             ),
             const SizedBox(height: 12),
             TextField(

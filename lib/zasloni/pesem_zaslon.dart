@@ -219,6 +219,10 @@ class _PesemZaslonState extends State<PesemZaslon> {
   final _tapi = <DateTime>[];
   Offset? _zadnjiTap;
 
+  /// Tap z dvema prstoma (odpre iskanje): prsta skoraj hkrati dol in gor, brez premika (ni zoom).
+  DateTime? _prviDol;
+  DateTime? _dvaPrsta;
+
   /// Trenutni podatki pesmi iz baze (po urejanju se spremenijo).
   Pesem get _pesem => widget.baza.pesem(widget.pesem.id) ?? widget.pesem;
   List<BesediloPesmi> get _besedila => widget.baza.besedilaPesmi[widget.pesem.id] ?? const [];
@@ -594,6 +598,15 @@ class _PesemZaslonState extends State<PesemZaslon> {
     if (Vlecenje.kazalci.contains(e.pointer)) return;
     _dotiki[e.pointer] = e.position;
     _pridrzanje?.cancel();
+    final zdaj = DateTime.now();
+    if (_dotiki.length == 1) _prviDol = zdaj;
+    _dvaPrsta =
+        _dotiki.length == 2 &&
+            !_risem &&
+            !_iskalnik &&
+            zdaj.difference(_prviDol ?? zdaj) < const Duration(milliseconds: 200)
+        ? zdaj
+        : null;
     if (_dotiki.length > 1 || _risem || _iskalnik) return;
     final kje = e.position;
     _pridrzanje = Timer(const Duration(milliseconds: 550), () {
@@ -615,11 +628,24 @@ class _PesemZaslonState extends State<PesemZaslon> {
 
   void _premik(PointerMoveEvent e) {
     final z = _dotiki[e.pointer];
-    if (z != null && (e.position - z).distance > 12) _pridrzanje?.cancel();
+    if (z != null && (e.position - z).distance > 12) {
+      _pridrzanje?.cancel();
+      // Prsta se premikata: to je zoom ali podrsaj, ne tap.
+      if ((e.position - z).distance > 20) _dvaPrsta = null;
+    }
   }
 
   void _gor(PointerEvent e) {
     final z = _dotiki.remove(e.pointer);
+    if (_dvaPrsta case final t? when _dotiki.isEmpty) {
+      _dvaPrsta = null;
+      if (e is PointerUpEvent && DateTime.now().difference(t) < const Duration(milliseconds: 400) && !_iskalnik) {
+        _tapi.clear();
+        HapticFeedback.selectionClick();
+        setState(() => _iskalnik = true);
+        return;
+      }
+    }
     final kratek = _pridrzanje?.isActive ?? false;
     _pridrzanje?.cancel();
     if (!kratek || _risem || z == null || (e.position - z).distance > 12) {

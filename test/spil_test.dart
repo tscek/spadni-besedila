@@ -280,23 +280,40 @@ void main() {
     await _pocakaj(() => vodja.zahtevanaPesem.value?.pesem == 'b');
   });
 
-  test('vloga Auto: najden vodja se ponudi enkrat, naprava ostane sama', () async {
+  test('vloga Auto: sama se poveže z vodjo; brez vodje je spet sama, po Prekini ostane sama', () async {
     final oglasi = StreamController<NajdenVodja>.broadcast();
     final spil = Spil(iskalec: () => oglasi.stream);
+    final cakanje = Spil.cakanjeAuto;
+    Spil.cakanjeAuto = const Duration(milliseconds: 300);
     addTearDown(() async {
+      Spil.cakanjeAuto = cakanje;
       spil.ponujaj = false;
       await spil.ustavi();
     });
-    final ponujeni = <String>[];
+    final povezani = <String>[];
     spil.ponujenVodja.addListener(() {
-      if (spil.ponujenVodja.value case final v?) ponujeni.add(v.ime);
+      if (spil.ponujenVodja.value case final v?) {
+        povezani.add(v.ime);
+        spil.ponujenVodja.value = null; // kot aplikacija: obvestilo pokaže in pozabi
+      }
     });
     spil.isciVodjoVOzadju();
-    oglasi.add((naslov: 'http://10.0.0.5:8765', ime: 'Tomaž'));
-    oglasi.add((naslov: 'http://10.0.0.5:8765', ime: 'Tomaž'));
+    // Vodja, ki ga ni (zavrnjena povezava): naprava se poveže sama.
+    oglasi.add((naslov: 'http://127.0.0.1:1', ime: 'Tomaž'));
+    oglasi.add((naslov: 'http://127.0.0.1:1', ime: 'Tomaž'));
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(ponujeni, ['Tomaž']);
+    expect(povezani, ['Tomaž']);
+    expect(spil.vloga, VlogaSpila.sledilec);
+    // Vodje ni: čez nekaj časa je spet sama in ga ob novem oglasu spet vzame.
+    await _pocakaj(() => spil.vloga == VlogaSpila.nic);
+    oglasi.add((naslov: 'http://127.0.0.1:1', ime: 'Tomaž'));
+    await _pocakaj(() => spil.vloga == VlogaSpila.sledilec);
+    // Član prekine: do ponovnega zagona se s tem vodjo ne poveže več.
+    await spil.ustavi();
+    oglasi.add((naslov: 'http://127.0.0.1:1', ime: 'Tomaž'));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(spil.vloga, VlogaSpila.nic);
+    expect(povezani, ['Tomaž', 'Tomaž']);
   });
 
   test('sledilec sam najde vodjo in dobi tudi pesmi izven setliste', () async {

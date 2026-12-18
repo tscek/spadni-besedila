@@ -152,7 +152,7 @@ Future<void> main(List<String> argumenti) async {
   final navigator = GlobalKey<NavigatorState>();
   if (!Config.prekoVodje) SamodejnoSledenje(spil: spil, baza: baza, prijava: prijava, navigator: navigator);
   // Obvestila špila (npr. rezervni vodja je prevzel vodenje).
-  // Vloga Auto: na WiFi-ju je vodja; poveže se šele, ko član pritisne Poveži.
+  // Vloga Auto: naprava se je sama povezala z vodjo; Prekini jo pusti samo do ponovnega zagona.
   // Ključ za internet pride s prvo osvežitvijo: Auto takrat začne iskati vodjo tudi prek interneta.
   baza.addListener(() {
     if (spil.ponujaj && spil.vloga == VlogaSpila.nic) spil.isciVodjoVOzadju();
@@ -163,12 +163,12 @@ Future<void> main(List<String> argumenti) async {
     spil.ponujenVodja.value = null;
     sporocila.currentState?.showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 20),
-        content: Text('Najden vodja${v.ime.isEmpty ? '' : ' ${v.ime}'}.'),
+        duration: const Duration(seconds: 8),
+        content: Text('Povezan z vodjo${v.ime.isEmpty ? '' : ' ${v.ime}'}.'),
         action: SnackBarAction(
-          label: 'Poveži',
+          label: 'Prekini',
           onPressed: () {
-            if (spil.vloga == VlogaSpila.nic) spil.samodejnoSledi(zadnji: v.ws);
+            if (spil.vloga == VlogaSpila.sledilec) spil.ustavi();
           },
         ),
       ),
@@ -232,6 +232,20 @@ Future<void> main(List<String> argumenti) async {
   runApp(SpadniBesedila(prijava: prijava, baza: baza, posodobitev: posodobitev, spil: spil, navigator: navigator));
   // Prijava se preveri v ozadju; seznam pesmi iz lokalne kopije je takoj na voljo tudi brez interneta.
   prijava.zacni();
+}
+
+/// Tema aplikacije; gumbi v orodni vrstici so lahko večji (Nastavitve → Velikost gumbov).
+ThemeData _tema(Brightness svetlost) {
+  final f = Nastavitve.aplikacija.velikostGumbov;
+  final ikone = IconThemeData(size: 24 * f);
+  return ThemeData(
+    colorSchemeSeed: Colors.amber,
+    brightness: svetlost,
+    fontFamily: 'Roboto',
+    appBarTheme: f == 1
+        ? null
+        : AppBarTheme(toolbarHeight: kToolbarHeight * f, iconTheme: ikone, actionsIconTheme: ikone),
+  );
 }
 
 /// Zaklep usmeritve (Android; drugje brez učinka).
@@ -302,8 +316,8 @@ class SpadniBesedila extends StatelessWidget {
       // Ob PAVZI ohranjevalnik zaslona z uro in nastopom čez vse zaslone.
       builder: (context, child) => Ohranjevalnik(baza: baza, child: child ?? const SizedBox.shrink()),
       themeMode: Nastavitve.aplikacija.svetlaTema ? ThemeMode.light : ThemeMode.dark,
-      theme: ThemeData(colorSchemeSeed: Colors.amber, brightness: Brightness.light, fontFamily: 'Roboto'),
-      darkTheme: ThemeData(colorSchemeSeed: Colors.amber, brightness: Brightness.dark, fontFamily: 'Roboto'),
+      theme: _tema(Brightness.light),
+      darkTheme: _tema(Brightness.dark),
       home: ListenableBuilder(
         listenable: Listenable.merge([prijava, baza, posodobitev]),
         builder: (context, _) {

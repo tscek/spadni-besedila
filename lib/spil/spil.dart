@@ -117,6 +117,9 @@ class Spil extends ChangeNotifier {
   /// Vodja: povezane naprave (član, vrsta naprave).
   List<String> povezani = const [];
 
+  /// Vodja: koliko sledilcev je povezanih prek interneta (ostali prek WiFi-ja).
+  int get sledilcevPrekInterneta => povezani.where((k) => k.endsWith('(internet)')).length;
+
   /// Špil poteka: ta naprava vodi vsaj eno napravo ali sledi vodji.
   bool get naSpilu => (vloga == VlogaSpila.vodja && povezani.isNotEmpty) || (vloga == VlogaSpila.sledilec && povezan);
 
@@ -616,14 +619,35 @@ class Spil extends ChangeNotifier {
     _poslusajVodje();
   }
 
-  /// Vodje, ki so bili tej napravi že ponujeni (za istega vodjo ne sprašuje znova).
-  final Set<Uri> _ponujeni = {};
+  /// Vodje, s katerimi je član v vlogi Auto povezavo sam prekinil: do ponovnega zagona se z njimi ne poveže.
+  final Set<Uri> _zavrnjeni = {};
 
-  /// Vloga Auto: naprava je sama, ko na WiFi-ju najde vodjo, pa ponudi povezavo.
+  /// Vloga Auto: naprava je sama, ko najde vodjo (WiFi ali internet), pa se z njim sama poveže.
   bool ponujaj = false;
 
-  /// Najden vodja, ki se mu lahko ta naprava pridruži (obvestilo z gumbom Poveži).
+  /// Vodja, s katerim se je naprava v vlogi Auto pravkar sama povezala (obvestilo z gumbom Prekini).
   final ponujenVodja = ValueNotifier<({Uri ws, String ime})?>(null);
+
+  /// Sledilec, ki se je povezal sam v vlogi Auto: ko vodje dalj časa ni, je spet sama in išče naprej.
+  bool _auto = false;
+  Timer? _autoKonec;
+
+  /// Auto: brez vodje toliko časa naprava spet postane sama.
+  static Duration cakanjeAuto = const Duration(seconds: 30);
+
+  void _autoPovezi(Uri ws, String ime) {
+    if (vloga != VlogaSpila.nic || !ponujaj || _zavrnjeni.contains(ws)) return;
+    _auto = true;
+    sledi(ws);
+    ponujenVodja.value = (ws: ws, ime: ime);
+  }
+
+  void _autoIzgubljen() {
+    _autoKonec = null;
+    if (!_auto || povezan || vloga != VlogaSpila.sledilec) return;
+    _auto = false;
+    ustavi().ignore();
+  }
 
   /// Vloga Auto: posluša, ali je na WiFi-ju vodja.
   void isciVodjoVOzadju() {
@@ -662,10 +686,8 @@ class Spil extends ChangeNotifier {
         }
         // Samodejno samo, dokler ni povezave; z izbranim vodjo ostane povezan, tudi če se oglaša še kdo.
         if (ws != _naslovVodje && vloga == VlogaSpila.sledilec && !povezan) sledi(ws);
-        // Vloga Auto: ponudi povezavo z vodjo (za vsakega le enkrat); brez potrditve ostane sama.
-        if (vloga == VlogaSpila.nic && ponujaj && _ponujeni.add(ws)) {
-          ponujenVodja.value = (ws: ws, ime: v.ime);
-        }
+        // Vloga Auto: poveže se sama (razen z vodjo, od katerega se je član sam odklopil).
+        _autoPovezi(ws, v.ime);
       },
       onError: (Object e) {
         napaka = 'Iskanje vodje ne deluje: $e';
@@ -691,9 +713,7 @@ class Spil extends ChangeNotifier {
     }
     if (ws == _naslovVodje) _zadnjiOglasVodje = zdaj;
     if (vloga == VlogaSpila.sledilec && !povezan && ws != _naslovVodje) sledi(ws);
-    if (vloga == VlogaSpila.nic && ponujaj && _ponujeni.add(ws)) {
-      ponujenVodja.value = (ws: ws, ime: v.ime);
-    }
+    _autoPovezi(ws, v.ime);
   }
 
   /// Rezervni vodja: koliko časa brez vodje, preden ta naprava prevzame vodenje.
@@ -770,6 +790,8 @@ class Spil extends ChangeNotifier {
       kanal.ready.then((_) {
         if (_kanal != kanal) return;
         _bilPovezan = true;
+        _autoKonec?.cancel();
+        _autoKonec = null;
         _rezerva?.cancel();
         _rezerva = null;
         _zadnjiSignal = DateTime.now();
@@ -873,6 +895,7 @@ class Spil extends ChangeNotifier {
       // Prek interneta redkeje (vsak poskus je nov prenos iz baze).
       _ponovnaPovezava = Timer(Duration(seconds: prekInterneta ? 5 : 1), _povezi);
     }
+    if (_auto && vloga == VlogaSpila.sledilec) _autoKonec ??= Timer(cakanjeAuto, _autoIzgubljen);
     if (vloga == VlogaSpila.sledilec && _bilPovezan && _jeRezerva) {
       _rezerva ??= Timer(cakanjeRezerve, () => _prevzemi().ignore());
     }
@@ -900,6 +923,11 @@ class Spil extends ChangeNotifier {
   }
 
   Future<void> ustavi() async {
+    // Auto: član je sam prekinil, zato se s temi vodji do ponovnega zagona ne poveže več sam.
+    if (_auto) _zavrnjeni.addAll([?_naslovVodje, ...najdeniVodje.keys]);
+    _auto = false;
+    _autoKonec?.cancel();
+    _autoKonec = null;
     await _iskanje?.cancel();
     _iskanje = null;
     await _iskanjeOblak?.cancel();

@@ -198,7 +198,7 @@ void main() {
     await _pocakaj(() => !sledilec.povezan);
   });
 
-  test('Auto: vodja prek interneta se ponudi šele, ko ga na WiFi-ju ni', () async {
+  test('Auto: z vodjo prek interneta se poveže šele, ko ga na WiFi-ju ni', () async {
     final baza = await _baza();
     final oblak = _Oblak();
     final wifi = StreamController<NajdenVodja>.broadcast();
@@ -227,5 +227,7 @@ void main() {
     await _pocakaj(() => naprava.ponujenVodja.value != null);
     expect(naprava.ponujenVodja.value!.ime, 'Tomaž (prek interneta)');
     expect(jeOblak(naprava.ponujenVodja.value!.ws), isTrue);
+    // Auto se poveže sama.
+    await _pocakaj(() => naprava.povezan && naprava.prekInterneta);
   });
 }
