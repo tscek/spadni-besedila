@@ -124,11 +124,20 @@ Future<void> main(List<String> argumenti) async {
       SnemanjeSpila.aplikacija.poslji().ignore();
       // Spremembe pesmi in besedil, shranjene brez interneta.
       if (baza.neposlano.isNotEmpty) baza.posljiNeposlano(api).ignore();
-      // Prva prijava na novi napravi: takoj prenesi pesmi.
-      if (baza.pesmi.isEmpty) baza.osvezi(api);
+      // Ob zagonu (ali prijavi) osveži v ozadju; na novi napravi vedno, sicer ne med špilom.
+      if (baza.pesmi.isEmpty || !spil.naSpilu) samodejnoOsvezi(baza, api);
     }
     prijavljen = api != null;
   });
+  // Vrnitev v aplikacijo: osveži, če je od zadnje osvežitve minilo več kot 15 minut (ne med špilom).
+  AppLifecycleListener(
+    onResume: () {
+      if (Config.prekoVodje || !prijava.prijavljen || spil.naSpilu) return;
+      final z = _zadnjaSamodejna;
+      if (z != null && DateTime.now().difference(z) < const Duration(minutes: 15)) return;
+      samodejnoOsvezi(baza, Api(prijava.zeton));
+    },
+  );
   if (Config.prekoVodje) {
     // iPad na špilu: aplikacija in podatki pridejo od vodje, sledimo mu takoj.
     // Risbe člana, ki se je na tem iPadu že predstavil (izbira imena), pridejo od vodje.
@@ -232,6 +241,14 @@ void _usmeritev() {
     Usmeritev.pokoncno => const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown],
     Usmeritev.lezece => const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
   }).catchError((_) {});
+}
+
+DateTime? _zadnjaSamodejna;
+
+/// Osvežitev v ozadju (ob zagonu, vrnitvi v aplikacijo); napaka se pokaže le v stanju osveževanja.
+void samodejnoOsvezi(Baza baza, Api api) {
+  _zadnjaSamodejna = DateTime.now();
+  baza.osvezi(api, samodejno: true).catchError((_) {});
 }
 
 void _zaslonPrizgan() => WakelockPlus.toggle(enable: Nastavitve.aplikacija.zaslonPrizgan).catchError((_) {});

@@ -262,6 +262,25 @@ class SetlistaZaslon extends StatelessWidget {
     if (rezultat == null && !baza.setliste.any((x) => x.id == s.id)) navigator.pop();
   }
 
+  /// Nova playlista kot kopija te (original ostane, kot je); po shranjevanju se odpre kopija.
+  Future<void> _kopiraj(BuildContext context, Setlista s) async {
+    final api = apiZaUrejanje(context, prijava);
+    if (api == null) return;
+    final navigator = Navigator.of(context);
+    final nova = await navigator.push(
+      MaterialPageRoute<Setlista>(
+        builder: (_) => UrejanjeSetlisteZaslon(baza: baza, api: api, kopija: s),
+      ),
+    );
+    if (nova != null) {
+      navigator.pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => SetlistaZaslon(setlista: nova, baza: baza, prijava: prijava, spil: spil),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -275,6 +294,13 @@ class SetlistaZaslon extends StatelessWidget {
             actions: [
               RundaGumb(baza: baza),
               if (spil case final spil?) SpilGumb(spil: spil, baza: baza, prijava: prijava),
+              if (baza.smeUrejati)
+                IconButton(
+                  key: const ValueKey('kopiraj-playlisto'),
+                  tooltip: 'Kopiraj playlisto',
+                  icon: const Icon(Icons.copy_all_outlined),
+                  onPressed: () => _kopiraj(context, s),
+                ),
               if (baza.smeUrejatiSetlisto(s))
                 IconButton(
                   tooltip: 'Uredi playlisto',

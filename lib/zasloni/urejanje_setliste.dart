@@ -20,6 +20,7 @@ class UrejanjeSetlisteZaslon extends StatefulWidget {
     this.mapa,
     this.zacetnePesmi = const [],
     this.zacetnoIme = '',
+    this.kopija,
   });
 
   final Baza baza;
@@ -33,6 +34,9 @@ class UrejanjeSetlisteZaslon extends StatefulWidget {
   final List<String> zacetnePesmi;
   final String zacetnoIme;
 
+  /// Nova playlista kot kopija te: iste pesmi z opombami, mapa, skupina in opombe; ime »(kopija)«, brez datuma.
+  final Setlista? kopija;
+
   @override
   State<UrejanjeSetlisteZaslon> createState() => _UrejanjeSetlisteZaslonState();
 }
@@ -44,25 +48,32 @@ class _Vnos {
 }
 
 class _UrejanjeSetlisteZaslonState extends State<UrejanjeSetlisteZaslon> with OdprtoUrejanje {
-  late final _ime = TextEditingController(text: widget.setlista?.ime ?? widget.zacetnoIme)..addListener(_spremenjeno);
-  late final _opombe = TextEditingController(text: widget.setlista?.opombe ?? '')..addListener(_spremenjeno);
+  late final _ime = TextEditingController(
+    text: widget.setlista?.ime ?? (widget.kopija != null ? '${widget.kopija!.ime} (kopija)' : widget.zacetnoIme),
+  )..addListener(_spremenjeno);
+  late final _opombe = TextEditingController(text: (widget.setlista ?? widget.kopija)?.opombe ?? '')
+    ..addListener(_spremenjeno);
   late DateTime? _datum = widget.setlista?.datum;
   late String _skupina =
-      widget.setlista?.skupina ?? (widget.baza.urednikSkupine.isNotEmpty ? widget.baza.urednikSkupine.first : '');
+      widget.setlista?.skupina ??
+      // Kopija ostane v skupini originala, če jo član ureja.
+      (widget.baza.urednikSkupine.contains(widget.kopija?.skupina) ? widget.kopija!.skupina : null) ??
+      (widget.baza.urednikSkupine.isNotEmpty ? widget.baza.urednikSkupine.first : '');
   late final List<_Vnos> _pesmi = [
-    for (final v in widget.baza.pesmiSetlist[widget.setlista?.id] ?? const <SetlistaPesem>[])
+    for (final v in widget.baza.pesmiSetlist[(widget.setlista ?? widget.kopija)?.id] ?? const <SetlistaPesem>[])
       if (widget.baza.pesem(v.pesem) case final p?) _Vnos(p, v.opomba),
     if (widget.setlista == null)
       for (final id in widget.zacetnePesmi)
         if (widget.baza.pesem(id) case final p?) _Vnos(p),
   ];
-  late bool _spremembe = widget.setlista == null && widget.zacetnePesmi.isNotEmpty;
+  late bool _spremembe = widget.setlista == null && (widget.zacetnePesmi.isNotEmpty || widget.kopija != null);
   bool _shranjujem = false;
 
   /// Mapa playliste; pri izbiri pesmi so najprej pesmi iz nje.
-  late String? _mapa = widget.setlista != null
-      ? (widget.setlista!.mapa.isEmpty ? null : widget.setlista!.mapa)
-      : widget.mapa;
+  late String? _mapa = switch (widget.setlista ?? widget.kopija) {
+    final s? => s.mapa.isEmpty ? null : s.mapa,
+    null => widget.mapa,
+  };
 
   void _spremenjeno() {
     if (!_spremembe) setState(() => _spremembe = true);

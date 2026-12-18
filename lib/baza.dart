@@ -469,7 +469,8 @@ class Baza extends ChangeNotifier {
   /// Vodja: risbe članov za špil se prenašajo v ozadju (null = končano brez napake).
   String? risbeClanovStanje;
 
-  Future<void> osvezi(Api api) async {
+  /// Z [samodejno] (ob zagonu ali vrnitvi v aplikacijo) napaka, npr. brez interneta, ne ostane na zaslonu.
+  Future<void> osvezi(Api api, {bool samodejno = false}) async {
     if (osvezujem) return;
     osvezujem = true;
     napaka = null;
@@ -613,7 +614,7 @@ class Baza extends ChangeNotifier {
         stanje = '$stanje Poskusi znova.';
       }
     } catch (e) {
-      napaka = e.toString();
+      napaka = samodejno ? null : e.toString();
       stanje = null;
     } finally {
       osvezujem = false;

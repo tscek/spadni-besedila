@@ -485,6 +485,16 @@ void main() {
     expect(find.widgetWithText(TextField, 'Dodaj s kodo'), findsNothing);
     expect(find.byKey(const ValueKey('dodaj-pesmi')), findsOneWidget);
 
+    // Kopija: iste pesmi, ime s »(kopija)«, brez datuma; dokler ni shranjena, je sprememba.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UrejanjeSetlisteZaslon(key: const ValueKey('kopija'), baza: baza, api: api, kopija: s),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('3 pesmi. Vrstni red spremeniš z vlečenjem.'), findsOneWidget);
+    expect(find.text('${s.ime} (kopija)'), findsOneWidget);
+
     await tester.pumpWidget(
       MaterialApp(
         home: SetlisteZaslon(baza: baza, prijava: Prijava()),

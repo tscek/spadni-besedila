@@ -106,6 +106,9 @@ class Spil extends ChangeNotifier {
   /// Vodja: povezane naprave (član, vrsta naprave).
   List<String> povezani = const [];
 
+  /// Špil poteka: ta naprava vodi vsaj eno napravo ali sledi vodji.
+  bool get naSpilu => (vloga == VlogaSpila.vodja && povezani.isNotEmpty) || (vloga == VlogaSpila.sledilec && povezan);
+
   /// Vodja: naprave, ki so bile na tem špilu povezane in so izpadle (rdeča pika).
   final Set<String> odpadli = {};
   Set<String> _prejPovezani = {};
