@@ -396,6 +396,7 @@ enum DejanjeMidi {
   dol('Dol po seznamu'),
   potrdi('Izberi / potrdi'),
   iskalnik('Odpri iskalnik'),
+  cakalnaVrsta('Odpri čakalno vrsto'),
   izbrana('Na izbrano pesem (seznamček)'),
   uvod('MIDI za uvod pesmi'),
   playback('Playback ▶/■'),

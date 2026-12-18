@@ -11,6 +11,7 @@ import 'package:spadni_besedila/baza.dart';
 import 'package:spadni_besedila/midi/midi.dart';
 import 'package:spadni_besedila/midi/ukazi.dart';
 import 'package:spadni_besedila/models.dart';
+import 'package:spadni_besedila/nastavitve.dart';
 import 'package:spadni_besedila/prijava.dart';
 import 'package:spadni_besedila/runda.dart';
 import 'package:spadni_besedila/shramba/shramba.dart';
@@ -467,6 +468,60 @@ void main() {
     Midi.aplikacija.sprozi(DejanjeMidi.prejsnja);
     await tester.pumpAndSettle();
     expect(vNaslovu('BELO OBLEKO'), findsOneWidget);
+  });
+
+  testWidgets('MIDI: odpri čakalno vrsto, dol in potrdi odpre izbrano (prejšnje preskočene)', (tester) async {
+    late Baza baza;
+    await tester.runAsync(() async => baza = (await _baza()).$1);
+    final spil = Spil(streznik: () => null, iskalec: () => const Stream.empty());
+    spil.dodajVse(['b', 'c']);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PesemZaslon(pesem: baza.pesem('a')!, baza: baza, prijava: Prijava(), spil: spil),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Midi.aplikacija.sprozi(DejanjeMidi.cakalnaVrsta);
+    await tester.pumpAndSettle();
+    expect(find.text('Čakalna vrsta'), findsOneWidget);
+    Midi.aplikacija.sprozi(DejanjeMidi.dol);
+    Midi.aplikacija.sprozi(DejanjeMidi.dol);
+    await tester.pump();
+    Midi.aplikacija.sprozi(DejanjeMidi.potrdi);
+    await tester.pumpAndSettle();
+    expect(find.text('Čakalna vrsta'), findsNothing);
+    expect(spil.naslednje, isEmpty);
+    expect(spil.prikazano?.pesem, 'c');
+  });
+
+  testWidgets('tap s tremi prsti odpre čakalno vrsto; gesto lahko izklopiš', (tester) async {
+    late Baza baza;
+    await tester.runAsync(() async => baza = (await _baza()).$1);
+    final spil = Spil(streznik: () => null, iskalec: () => const Stream.empty());
+    spil.dodajVse(['b']);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PesemZaslon(pesem: baza.pesem('a')!, baza: baza, prijava: Prijava(), spil: spil),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final c = tester.getCenter(find.byType(PesemZaslon));
+    Future<void> triPrsti(int od) async {
+      final g = [for (var i = 0; i < 3; i++) await tester.startGesture(c + Offset(i * 30.0, 0), pointer: od + i)];
+      for (final x in g) {
+        await x.up();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await triPrsti(10);
+    expect(find.text('Čakalna vrsta'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Čakalna vrsta'))).pop();
+    await tester.pumpAndSettle();
+    await Nastavitve.aplikacija.nastaviGesto(Gesta.triPrsti, null);
+    await triPrsti(20);
+    expect(find.text('Čakalna vrsta'), findsNothing);
+    await Nastavitve.aplikacija.nastaviGesto(Gesta.triPrsti, Gesta.triPrsti.privzeto);
   });
 
   testWidgets('tap z dvema prstoma odpre iskanje, zoom (premik prstov) ne', (tester) async {

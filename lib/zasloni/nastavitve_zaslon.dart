@@ -7,6 +7,7 @@ import '../api.dart';
 import '../baza.dart';
 import '../config.dart';
 import '../filtri.dart';
+import '../midi/ukazi.dart';
 import '../models.dart';
 import '../nastavitve.dart';
 import '../prijava.dart';
@@ -93,6 +94,20 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
             ],
           ),
           _p(
+            'PDF čez cel zaslon',
+            (c) => [
+              SwitchListTile(
+                key: const ValueKey('pdf-cel-zaslon'),
+                title: const Text('PDF čez cel zaslon'),
+                subtitle: const Text(
+                  'Vrstici se skrijeta; dotik zgornjega roba ju za nekaj sekund pokaže, spodaj je naslednja pesem',
+                ),
+                value: n.pdfCelZaslon,
+                onChanged: n.nastaviPdfCelZaslon,
+              ),
+            ],
+          ),
+          _p(
             'Povečave PDF-jev ščip ponastavi',
             (c) => [
               ListTile(
@@ -120,6 +135,27 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                   ],
                 ),
               ),
+            ],
+          ),
+          _p(
+            'Geste tap dva prsta trije prsti rob pridržanje',
+            (c) => [
+              for (final g in Gesta.values)
+                ListTile(
+                  title: Text(g.ime),
+                  subtitle: g == Gesta.triPrsti
+                      ? const Text('Na nekaterih napravah ima sistem svojo gesto s tremi prsti')
+                      : null,
+                  trailing: DropdownButton<DejanjeMidi?>(
+                    key: ValueKey('gesta-${g.name}'),
+                    value: n.geste[g],
+                    onChanged: (d) => n.nastaviGesto(g, d),
+                    items: [
+                      const DropdownMenuItem<DejanjeMidi?>(value: null, child: Text('Nič')),
+                      for (final d in DejanjeMidi.values) DropdownMenuItem(value: d, child: Text(d.oznaka)),
+                    ],
+                  ),
+                ),
             ],
           ),
           _p(
@@ -167,11 +203,13 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
         opis: 'Orodni vrstici, vrstica z naslovom, oblački, spodnja vrstica',
         postavke: [
           _p(
-            'Orodni vrstici pri pesmi orodja zgoraj spodaj skrito',
+            'Orodni vrstici pri pesmi orodja zgoraj spodaj skrito skupina več',
             (c) => [
               const ListTile(
                 title: Text('Orodni vrstici pri pesmi', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('Kaj je zgoraj, kaj v vrstici spodaj in kaj skrito'),
+                subtitle: Text(
+                  'Kaj je zgoraj, kaj v vrstici spodaj, kaj v skupini ⌄ (skrajno desno zgoraj) in kaj skrito',
+                ),
               ),
               for (final o in Orodje.values)
                 ListTile(

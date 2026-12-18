@@ -342,7 +342,8 @@ mixin RisanjeNaStrani<T extends StatefulWidget> on State<T> {
   /// Obe risbi za prikaz: najprej skupna (spodaj), nato osebna.
   List<Risba> get _obe => [if (risbeSkupne != null) _skupna, _osebna];
   bool get risem => risanje.value;
-  _Nacin _nacin = _Nacin.pisalo;
+  // Privzeto rumen marker.
+  _Nacin _nacin = _Nacin.marker;
   late Color _barvaPisala = _pisala[1];
   Color _barvaMarkerja = _barveMarkerja[0];
 

@@ -591,7 +591,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('skupina-vec')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('youtube')), findsNothing);
+    expect(find.byKey(const ValueKey('skupina-nastavi')), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -599,12 +604,53 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // YouTube je privzeto v skupini »Več«; po dotiku se skupina zapre.
+    await tester.tap(find.byKey(const ValueKey('skupina-vec')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('youtube')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('skupina')), findsNothing);
     expect(find.text('video dQw4w9WgXcQ'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('youtube-zapri')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('youtube-okno')), findsNothing);
+  });
+
+  testWidgets('skupina Več: Nastavi premakne gumb iz skupine na vrh', (tester) async {
+    late Baza baza;
+    await tester.runAsync(() async => baza = (await _baza()).$1);
+    addTearDown(() => Nastavitve.aplikacija.nastaviOrodje(Orodje.youtube, Orodje.youtube.privzeto));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PesemZaslon(pesem: baza.pesem('c')!, baza: baza, prijava: Prijava()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('youtube')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('skupina-vec')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Nastavi gumbe'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('mesto-youtube')),
+      100,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).last,
+    );
+    await tester.tap(find.byKey(const ValueKey('mesto-youtube')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zgoraj').last);
+    await tester.pumpAndSettle();
+    expect(Nastavitve.aplikacija.mesto(Orodje.youtube), Mesto.zgoraj);
+    await tester.tap(find.text('Zapri'));
+    await tester.pumpAndSettle();
+    // Skupina se osveži: YouTube ni več v njej, je pa zgoraj.
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('skupina')), matching: find.byKey(const ValueKey('youtube'))),
+      findsNothing,
+    );
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('youtube')), findsOneWidget);
   });
 
   test('hitri filtri: vrednosti polj, razredi in zapis po mapah', () async {

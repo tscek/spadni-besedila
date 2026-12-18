@@ -121,6 +121,10 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
   /// Nožno stikalo na seznamu: gor in dol premikata izbiro, potrdi odpre pesem, iskalnik gre v iskanje.
   bool _dejanje(DejanjeMidi d) {
     final izbira = _izbira.currentState;
+    if (d == DejanjeMidi.cakalnaVrsta) {
+      pokaziNaslednje(context, widget.spil, widget.baza, (p) => _odpri(p, [p], izMape: false), prijava: widget.prijava);
+      return true;
+    }
     if (!_vMapi && d != DejanjeMidi.izbrana) return false;
     switch (d) {
       case DejanjeMidi.gor || DejanjeMidi.prejsnja:

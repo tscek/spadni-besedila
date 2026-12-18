@@ -3,35 +3,54 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'midi/ukazi.dart';
 import 'models.dart';
 
 /// Gumbi in prikazi v orodnih vrsticah pri pesmi.
 enum Orodje {
-  spil('Špil (vloga in povezava)', Mesto.zgoraj),
-  bluetooth('Bluetooth (modra, ko je naprava povezana)', Mesto.zgoraj),
-  midi('MIDI IN / OUT (pikici zasvetita ob ukazu)', Mesto.zgoraj),
-  runda('Runda in pavza (čas)', Mesto.zgoraj),
-  pisava('Gumba za manjšo in večjo pisavo (sicer s ščipom)', Mesto.skrito),
-  pdf('Besedilo / PDF', Mesto.zgoraj),
-  uredi('Uredi pesem', Mesto.zgoraj),
-  ura('Ura', Mesto.skrito),
-  uvodi('Uvodi ob odprtju pesmi: MIDI in zvok (vklop in izklop)', Mesto.zgoraj),
-  xyPad('FX: zvočni efekti in XY pad', Mesto.zgoraj),
-  playback('Playback ▶/■ (če ga ima pesem)', Mesto.zgoraj),
-  youtube('YouTube (če ima pesem povezavo)', Mesto.zgoraj);
+  spil('Špil (vloga in povezava)', 'Špil', Mesto.zgoraj),
+  bluetooth('Bluetooth (modra, ko je naprava povezana)', 'Bluetooth', Mesto.zgoraj),
+  midi('MIDI IN / OUT (pikici zasvetita ob ukazu)', 'MIDI', Mesto.zgoraj),
+  runda('Runda in pavza (čas)', 'Runda', Mesto.zgoraj),
+  pisava('Gumba za manjšo in večjo pisavo (sicer s ščipom)', 'Pisava', Mesto.skrito),
+  pdf('Besedilo / PDF', 'Besedilo / PDF', Mesto.zgoraj),
+  uredi('Uredi pesem', 'Uredi', Mesto.skupina),
+  ura('Ura', 'Ura', Mesto.skrito),
+  uvodi('Uvodi ob odprtju pesmi: MIDI in zvok (vklop in izklop)', 'Uvodi', Mesto.skupina),
+  xyPad('FX: zvočni efekti in XY pad', 'FX', Mesto.zgoraj),
+  playback('Playback ▶/■ (če ga ima pesem)', 'Playback', Mesto.skupina),
+  youtube('YouTube (če ima pesem povezavo)', 'YouTube', Mesto.skupina);
 
-  const Orodje(this.opis, this.privzeto);
+  const Orodje(this.opis, this.kratko, this.privzeto);
   final String opis;
+
+  /// Kratko ime (pod gumbom v skupini »Več«).
+  final String kratko;
   final Mesto privzeto;
 }
 
 enum Mesto {
   zgoraj('Zgoraj'),
   spodaj('Spodaj'),
+  // Skupina: gumb ⌄ skrajno desno zgoraj odpre velike gumbe.
+  skupina('V skupini'),
   skrito('Skrito');
 
   const Mesto(this.ime);
   final String ime;
+}
+
+/// Geste na pesmi (za vsako napravo posebej); vsaka sproži isto dejanje kot MIDI ali tipkovnica.
+enum Gesta {
+  dvaPrsta('Tap z dvema prstoma', DejanjeMidi.iskalnik),
+  triPrsti('Tap s tremi prsti', DejanjeMidi.cakalnaVrsta),
+  pridrzanjeDvaPrsta('Pridržanje z dvema prstoma', null),
+  leviRob('Tap na levi rob', null),
+  desniRob('Tap na desni rob', null);
+
+  const Gesta(this.ime, this.privzeto);
+  final String ime;
+  final DejanjeMidi? privzeto;
 }
 
 /// Usmeritev zaslona na tej napravi (zaklep deluje na Androidu).
@@ -139,6 +158,7 @@ class Nastavitve extends ChangeNotifier {
 
   static const _pisava = 'velikost_pisave';
   static const _pdfNajprej = 'pdf_najprej';
+  static const _pdfCelZaslon = 'pdf_cel_zaslon';
   static const _akordi = 'akordi';
   static const _skrijIgrane = 'skrij_igrane';
   static const _svetla = 'svetla_tema';
@@ -149,6 +169,7 @@ class Nastavitve extends ChangeNotifier {
   static const _utripTempa = 'utrip_tempa';
   static const _zaslon = 'zaslon_prizgan';
   static const _velikostGumbov = 'velikost_gumbov';
+  static const _gesta = 'gesta_';
   static const _usmeritev = 'usmeritev';
   static const _uvodi = 'uvodi';
   static const _hraniUvode = 'hrani_uvode';
@@ -219,6 +240,9 @@ class Nastavitve extends ChangeNotifier {
   /// Pri pesmi z besedilom in PDF-jem najprej pokaži PDF.
   bool pdfNajprej = false;
 
+  /// PDF čez cel zaslon: vrstici se skrijeta (dotik zgornjega roba ju pokaže), spodaj ostane naslednja pesem.
+  bool pdfCelZaslon = true;
+
   /// Akordi nad besedilom (pevci jih lahko skrijejo).
   bool akordi = true;
 
@@ -243,6 +267,9 @@ class Nastavitve extends ChangeNotifier {
 
   /// Zaslon se med uporabo aplikacije ne ugasne.
   bool zaslonPrizgan = true;
+
+  /// Dejanje vsake geste (null = nič).
+  final Map<Gesta, DejanjeMidi?> geste = {for (final g in Gesta.values) g: g.privzeto};
 
   /// Velikost gumbov v orodni vrstici (1 = običajni), za lažje tapkanje na špilu.
   double velikostGumbov = 1;
@@ -363,6 +390,7 @@ class Nastavitve extends ChangeNotifier {
     }
     pisava = p.getDouble(_pisava) ?? d.pisava;
     pdfNajprej = p.getBool(_pdfNajprej) ?? d.pdfNajprej;
+    pdfCelZaslon = p.getBool(_pdfCelZaslon) ?? d.pdfCelZaslon;
     akordi = p.getBool(_akordi) ?? d.akordi;
     skrijIgrane = p.getBool(_skrijIgrane) ?? d.skrijIgrane;
     svetlaTema = p.getBool(_svetla) ?? d.svetlaTema;
@@ -372,6 +400,10 @@ class Nastavitve extends ChangeNotifier {
     rezervniVodja = p.getBool(_rezerva) ?? d.rezervniVodja;
     utripTempa = p.getBool(_utripTempa) ?? d.utripTempa;
     zaslonPrizgan = p.getBool(_zaslon) ?? d.zaslonPrizgan;
+    for (final g in Gesta.values) {
+      final v = p.getString('$_gesta${g.name}');
+      geste[g] = v == null ? g.privzeto : DejanjeMidi.values.where((d) => d.name == v).firstOrNull;
+    }
     velikostGumbov = switch (p.getDouble(_velikostGumbov)) {
       final v? when velikostiGumbov.containsKey(v) => v,
       _ => d.velikostGumbov,
@@ -447,7 +479,7 @@ class Nastavitve extends ChangeNotifier {
   /// Nastavitve pogleda, ki jih administrator lahko pošlje vsem (brez povečav pesmi, zasedbe ipd.).
   static bool _kljucPogleda(String k) =>
       const {
-        _pisava, _pdfNajprej, _akordi, _svetla, _poljaSeznama, _ikoneSeznama, _razvrsti, _padajoce, //
+        _pisava, _pdfNajprej, _pdfCelZaslon, _akordi, _svetla, _poljaSeznama, _ikoneSeznama, _razvrsti, _padajoce, //
         _minuteOdigrane, _spodaj, _poljaVrste, _zgoraj, _prelom, _oblacek, _oblacki, _barvaZgoraj, _barvaSpodaj,
         _poljaIskalnika, _razvrstiIskalnik,
       }.contains(k) ||
@@ -563,6 +595,11 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviRazvrscanjeIskalnika(PoljePesmi? v) {
     razvrstiIskalnik = v;
     return _shrani((p) => v == null ? p.remove(_razvrstiIskalnik) : p.setString(_razvrstiIskalnik, v.name));
+  }
+
+  Future<void> nastaviPdfCelZaslon(bool v) {
+    pdfCelZaslon = v;
+    return _shrani((p) => p.setBool(_pdfCelZaslon, v));
   }
 
   Future<void> nastaviPdfNajprej(bool v) {
@@ -704,6 +741,12 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviIzhodZvoka(String v) {
     izhodZvoka = v;
     return _shrani((p) => p.setString(_izhodZvoka, v));
+  }
+
+  Future<void> nastaviGesto(Gesta g, DejanjeMidi? d) {
+    geste[g] = d;
+    // Prazno besedilo = nič (drugače od nenastavljene geste, ki ima privzeto dejanje).
+    return _shrani((p) => p.setString('$_gesta${g.name}', d?.name ?? ''));
   }
 
   Future<void> nastaviVelikostGumbov(double v) {

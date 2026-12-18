@@ -5,6 +5,8 @@ import '../api.dart';
 import '../baza.dart';
 import '../config.dart';
 import '../filtri.dart' show sekundeTrajanja;
+import '../midi/midi.dart';
+import '../midi/ukazi.dart';
 import '../models.dart';
 import '../nastavitve.dart';
 import '../odigrane.dart';
@@ -416,151 +418,182 @@ Future<void> pokaziNaslednje(
 }) {
   final messenger = ScaffoldMessenger.of(context);
   final glavni = context;
+  // Nožno stikalo, MIDI ali tipkovnica: gor in dol izbirata pesem v vrsti, potrdi jo odpre.
+  int? izbrana;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (context) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
-        child: ListenableBuilder(
-          listenable: Listenable.merge([spil, baza, Nastavitve.aplikacija, Odigrane.aplikacija]),
-          builder: (context, _) {
-            final vrsta = spil.naslednje;
-            final ureja = !Config.samoKlicaji;
-            void pocisti() {
-              final stara = spil.naslednje;
-              spil.pocistiNaslednje();
-              // Seznamček se zapre, da je Razveljavi vidno (snackbar je pod oknom).
+    builder: (context) => StatefulBuilder(
+      builder: (context, nastavi) => NaMidi(
+        dejanje: (d) {
+          final vrsta = spil.naslednje;
+          switch (d) {
+            case DejanjeMidi.gor || DejanjeMidi.prejsnja:
+              if (vrsta.isNotEmpty) nastavi(() => izbrana = ((izbrana ?? 0) - 1).clamp(0, vrsta.length - 1));
+            case DejanjeMidi.dol || DejanjeMidi.naslednja:
+              if (vrsta.isNotEmpty) {
+                nastavi(() => izbrana = izbrana == null ? 0 : (izbrana! + 1).clamp(0, vrsta.length - 1));
+              }
+            case DejanjeMidi.potrdi || DejanjeMidi.izbrana:
+              final i = izbrana ?? 0;
+              final p = i < vrsta.length ? baza.pesem(vrsta[i].pesem) : null;
               Navigator.pop(context);
-              messenger.showSnackBar(
-                SnackBar(
-                  duration: const Duration(seconds: 10),
-                  content: const Text('Čakalna vrsta je počiščena.'),
-                  action: SnackBarAction(label: 'Razveljavi', onPressed: () => spil.obnoviVrsto(stara)),
-                ),
-              );
-            }
+              if (p != null) {
+                spil.preskociDo(p.id);
+                odpri(p);
+              }
+            case DejanjeMidi.cakalnaVrsta || DejanjeMidi.iskalnik:
+              Navigator.pop(context);
+            default:
+              return false;
+          }
+          return true;
+        },
+        child: SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+            child: ListenableBuilder(
+              listenable: Listenable.merge([spil, baza, Nastavitve.aplikacija, Odigrane.aplikacija]),
+              builder: (context, _) {
+                final vrsta = spil.naslednje;
+                final ureja = !Config.samoKlicaji;
+                void pocisti() {
+                  final stara = spil.naslednje;
+                  spil.pocistiNaslednje();
+                  // Seznamček se zapre, da je Razveljavi vidno (snackbar je pod oknom).
+                  Navigator.pop(context);
+                  messenger.showSnackBar(
+                    SnackBar(
+                      duration: const Duration(seconds: 10),
+                      content: const Text('Čakalna vrsta je počiščena.'),
+                      action: SnackBarAction(label: 'Razveljavi', onPressed: () => spil.obnoviVrsto(stara)),
+                    ),
+                  );
+                }
 
-            return ReorderableListView(
-              shrinkWrap: true,
-              buildDefaultDragHandles: false,
-              onReorderItem: (od, na) {
-                if (od != na) spil.premakniNaslednjo(od, na);
-              },
-              header: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    title: const Text('Čakalna vrsta'),
-                    subtitle: vrsta.isEmpty
-                        ? null
-                        : Text(
-                            napisTrajanja(baza, [for (final n in vrsta) n.pesem]),
-                            key: const ValueKey('trajanje-vrste'),
-                          ),
-                    trailing: vrsta.isEmpty || !ureja
-                        ? null
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (prijava != null && baza.smeUrejati)
-                                IconButton(
-                                  key: const ValueKey('vrsta-v-playlisto'),
-                                  tooltip: 'Shrani kot playlisto',
-                                  icon: const Icon(Icons.save_outlined),
-                                  onPressed: () {
-                                    final d = DateTime.now();
-                                    Navigator.pop(context);
-                                    novaPlaylistaIz(
-                                      glavni,
-                                      baza: baza,
-                                      prijava: prijava,
-                                      spil: spil,
-                                      pesmi: [for (final n in vrsta) n.pesem],
-                                      ime: 'Čakalna vrsta ${d.day}. ${d.month}. ${d.year}',
-                                    );
-                                  },
-                                ),
-                              const SizedBox(width: 8),
-                              PridrziGumb(
-                                key: const ValueKey('pocisti-vrsto'),
-                                tooltip: 'Počisti čakalno vrsto',
-                                onPotrjeno: pocisti,
-                              ),
-                            ],
-                          ),
-                  ),
-                  if (vrsta.isEmpty) const ListTile(title: Text('Čakalna vrsta je prazna.')),
-                ],
-              ),
-              children: [
-                for (var i = 0; i < vrsta.length; i++)
-                  Builder(
-                    key: ValueKey('vrsta-${vrsta[i].pesem}'),
-                    builder: (context) {
-                      final p = baza.pesem(vrsta[i].pesem);
-                      final odigrana = Odigrane.aplikacija.je(vrsta[i].pesem);
-                      // Isti podatki kot na seznamu pesmi; nad njimi, kdo jo je dodal.
-                      final d = p == null ? null : podatkiVrsticePesmi(context, baza, p, pred: _opis(vrsta[i]));
-                      return ListTile(
-                        leading: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (ureja)
-                              ReorderableDragStartListener(
-                                index: i,
-                                child: const Padding(
-                                  padding: EdgeInsets.only(right: 4),
-                                  child: Icon(Icons.drag_indicator),
-                                ),
-                              ),
-                            SizedBox(width: 28, child: Text('${i + 1}.', textAlign: TextAlign.right)),
-                          ],
-                        ),
-                        title: Row(
-                          children: [
-                            if (odigrana)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: Tooltip(
-                                  message: 'Na tem špilu že odigrana',
-                                  child: Icon(
-                                    Icons.check_circle,
-                                    key: ValueKey('odigrana-${vrsta[i].pesem}'),
-                                    size: 18,
-                                    color: Theme.of(context).colorScheme.tertiary,
-                                  ),
-                                ),
-                              ),
-                            Flexible(child: p == null ? Text(vrsta[i].pesem) : NaslovZOznakami(pesem: p)),
-                          ],
-                        ),
-                        subtitle: d?.podnaslov,
-                        onTap: p == null
+                return ReorderableListView(
+                  shrinkWrap: true,
+                  buildDefaultDragHandles: false,
+                  onReorderItem: (od, na) {
+                    if (od != na) spil.premakniNaslednjo(od, na);
+                  },
+                  header: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        title: const Text('Čakalna vrsta'),
+                        subtitle: vrsta.isEmpty
                             ? null
-                            : () {
-                                Navigator.pop(context);
-                                spil.preskociDo(p.id);
-                                odpri(p);
-                              },
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ?d?.zadaj,
-                            if (ureja)
-                              IconButton(
-                                tooltip: 'Odstrani',
-                                icon: const Icon(Icons.close),
-                                onPressed: () => spil.odstraniNaslednjo(i),
+                            : Text(
+                                napisTrajanja(baza, [for (final n in vrsta) n.pesem]),
+                                key: const ValueKey('trajanje-vrste'),
                               ),
-                          ],
-                        ),
-                      );
-                    },
+                        trailing: vrsta.isEmpty || !ureja
+                            ? null
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (prijava != null && baza.smeUrejati)
+                                    IconButton(
+                                      key: const ValueKey('vrsta-v-playlisto'),
+                                      tooltip: 'Shrani kot playlisto',
+                                      icon: const Icon(Icons.save_outlined),
+                                      onPressed: () {
+                                        final d = DateTime.now();
+                                        Navigator.pop(context);
+                                        novaPlaylistaIz(
+                                          glavni,
+                                          baza: baza,
+                                          prijava: prijava,
+                                          spil: spil,
+                                          pesmi: [for (final n in vrsta) n.pesem],
+                                          ime: 'Čakalna vrsta ${d.day}. ${d.month}. ${d.year}',
+                                        );
+                                      },
+                                    ),
+                                  const SizedBox(width: 8),
+                                  PridrziGumb(
+                                    key: const ValueKey('pocisti-vrsto'),
+                                    tooltip: 'Počisti čakalno vrsto',
+                                    onPotrjeno: pocisti,
+                                  ),
+                                ],
+                              ),
+                      ),
+                      if (vrsta.isEmpty) const ListTile(title: Text('Čakalna vrsta je prazna.')),
+                    ],
                   ),
-              ],
-            );
-          },
+                  children: [
+                    for (var i = 0; i < vrsta.length; i++)
+                      Builder(
+                        key: ValueKey('vrsta-${vrsta[i].pesem}'),
+                        builder: (context) {
+                          final p = baza.pesem(vrsta[i].pesem);
+                          final odigrana = Odigrane.aplikacija.je(vrsta[i].pesem);
+                          // Isti podatki kot na seznamu pesmi; nad njimi, kdo jo je dodal.
+                          final d = p == null ? null : podatkiVrsticePesmi(context, baza, p, pred: _opis(vrsta[i]));
+                          return ListTile(
+                            selected: i == izbrana,
+                            leading: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (ureja)
+                                  ReorderableDragStartListener(
+                                    index: i,
+                                    child: const Padding(
+                                      padding: EdgeInsets.only(right: 4),
+                                      child: Icon(Icons.drag_indicator),
+                                    ),
+                                  ),
+                                SizedBox(width: 28, child: Text('${i + 1}.', textAlign: TextAlign.right)),
+                              ],
+                            ),
+                            title: Row(
+                              children: [
+                                if (odigrana)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Tooltip(
+                                      message: 'Na tem špilu že odigrana',
+                                      child: Icon(
+                                        Icons.check_circle,
+                                        key: ValueKey('odigrana-${vrsta[i].pesem}'),
+                                        size: 18,
+                                        color: Theme.of(context).colorScheme.tertiary,
+                                      ),
+                                    ),
+                                  ),
+                                Flexible(child: p == null ? Text(vrsta[i].pesem) : NaslovZOznakami(pesem: p)),
+                              ],
+                            ),
+                            subtitle: d?.podnaslov,
+                            onTap: p == null
+                                ? null
+                                : () {
+                                    Navigator.pop(context);
+                                    spil.preskociDo(p.id);
+                                    odpri(p);
+                                  },
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ?d?.zadaj,
+                                if (ureja)
+                                  IconButton(
+                                    tooltip: 'Odstrani',
+                                    icon: const Icon(Icons.close),
+                                    onPressed: () => spil.odstraniNaslednjo(i),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
     ),

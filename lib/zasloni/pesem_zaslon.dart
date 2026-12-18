@@ -219,9 +219,23 @@ class _PesemZaslonState extends State<PesemZaslon> {
   final _tapi = <DateTime>[];
   Offset? _zadnjiTap;
 
-  /// Tap z dvema prstoma (odpre iskanje): prsta skoraj hkrati dol in gor, brez premika (ni zoom).
+  /// Geste z več prsti (Nastavitve → Geste): prsti skoraj hkrati dol, brez premika (ni zoom).
   DateTime? _prviDol;
-  DateTime? _dvaPrsta;
+  int _najvecPrstov = 0;
+  bool _vecPrstovVelja = false;
+  bool _gestaSprozena = false;
+  Timer? _pridrzanjeDveh;
+
+  /// Izvede dejanje geste (enako kot MIDI ali tipkovnica); vrne, ali je gesta nastavljena.
+  bool _gesta(Gesta g) {
+    final d = Nastavitve.aplikacija.geste[g];
+    if (d == null) return false;
+    _tapi.clear();
+    HapticFeedback.selectionClick();
+    // Kot nožno stikalo: v setlisti naprej in nazaj vodi zaslon okoli pesmi.
+    if (!Midi.aplikacija.sprozi(d)) _dejanje(d);
+    return true;
+  }
 
   /// Trenutni podatki pesmi iz baze (po urejanju se spremenijo).
   Pesem get _pesem => widget.baza.pesem(widget.pesem.id) ?? widget.pesem;
@@ -316,6 +330,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
     _odjaviPot();
     _odigrana?.cancel();
     _pridrzanje?.cancel();
+    _pridrzanjeDveh?.cancel();
+    _skrijVrstice?.cancel();
     ZvokSpila.aplikacija.removeListener(_obZvoku);
     _slediPlaybacku?.cancel();
     _vrsticaPlaybacka.dispose();
@@ -464,6 +480,13 @@ class _PesemZaslonState extends State<PesemZaslon> {
 
   /// Nožno stikalo: gumbi pesmi, uvod, iskalnik in premikanje po seznamu.
   bool _dejanje(DejanjeMidi d) {
+    if (d == DejanjeMidi.cakalnaVrsta) {
+      final spil = widget.spil;
+      if (spil == null) return false;
+      if (_iskalnik) setState(() => _iskalnik = false);
+      pokaziNaslednje(context, spil, widget.baza, _odpri, prijava: widget.prijava);
+      return true;
+    }
     // Odprta nadzorna plošča: naprej in nazaj zamenjata pesem brez odpiranja besedila.
     if (NadzornaPlosca.odprtih.value > 0 &&
         (d == DejanjeMidi.naslednja || d == DejanjeMidi.prejsnja || d == DejanjeMidi.izbrana)) {
@@ -599,14 +622,24 @@ class _PesemZaslonState extends State<PesemZaslon> {
     _dotiki[e.pointer] = e.position;
     _pridrzanje?.cancel();
     final zdaj = DateTime.now();
-    if (_dotiki.length == 1) _prviDol = zdaj;
-    _dvaPrsta =
-        _dotiki.length == 2 &&
-            !_risem &&
-            !_iskalnik &&
-            zdaj.difference(_prviDol ?? zdaj) < const Duration(milliseconds: 200)
-        ? zdaj
-        : null;
+    if (_dotiki.length == 1) {
+      _prviDol = zdaj;
+      _najvecPrstov = 1;
+      _vecPrstovVelja = !_risem && !_iskalnik;
+      _gestaSprozena = false;
+    } else {
+      if (_dotiki.length > _najvecPrstov) _najvecPrstov = _dotiki.length;
+      // Prsti morajo pasti skoraj hkrati, sicer to ni gesta.
+      if (zdaj.difference(_prviDol ?? zdaj) > const Duration(milliseconds: 250)) _vecPrstovVelja = false;
+      _pridrzanjeDveh?.cancel();
+      if (_dotiki.length == 2 && _vecPrstovVelja) {
+        _pridrzanjeDveh = Timer(const Duration(milliseconds: 600), () {
+          if (_dotiki.length == 2 && _vecPrstovVelja && !_gestaSprozena && _gesta(Gesta.pridrzanjeDvaPrsta)) {
+            _gestaSprozena = true;
+          }
+        });
+      }
+    }
     if (_dotiki.length > 1 || _risem || _iskalnik) return;
     final kje = e.position;
     _pridrzanje = Timer(const Duration(milliseconds: 550), () {
@@ -630,21 +663,33 @@ class _PesemZaslonState extends State<PesemZaslon> {
     final z = _dotiki[e.pointer];
     if (z != null && (e.position - z).distance > 12) {
       _pridrzanje?.cancel();
-      // Prsta se premikata: to je zoom ali podrsaj, ne tap.
-      if ((e.position - z).distance > 20) _dvaPrsta = null;
+      // Prsti se premikajo: to je zoom ali podrsaj, ne gesta.
+      if ((e.position - z).distance > 20) {
+        _vecPrstovVelja = false;
+        _pridrzanjeDveh?.cancel();
+      }
     }
   }
 
   void _gor(PointerEvent e) {
     final z = _dotiki.remove(e.pointer);
-    if (_dvaPrsta case final t? when _dotiki.isEmpty) {
-      _dvaPrsta = null;
-      if (e is PointerUpEvent && DateTime.now().difference(t) < const Duration(milliseconds: 400) && !_iskalnik) {
-        _tapi.clear();
-        HapticFeedback.selectionClick();
-        setState(() => _iskalnik = true);
-        return;
+    if (_najvecPrstov > 1) {
+      _pridrzanjeDveh?.cancel();
+      // Tap z več prsti: ko so vsi dvignjeni, hitro in brez premika.
+      if (_dotiki.isEmpty) {
+        final t = _prviDol;
+        if (e is PointerUpEvent &&
+            _vecPrstovVelja &&
+            !_gestaSprozena &&
+            t != null &&
+            DateTime.now().difference(t) < const Duration(milliseconds: 450)) {
+          _gesta(_najvecPrstov == 2 ? Gesta.dvaPrsta : Gesta.triPrsti);
+        }
+        _najvecPrstov = 0;
       }
+      _pridrzanje?.cancel();
+      _tapi.clear();
+      return;
     }
     final kratek = _pridrzanje?.isActive ?? false;
     _pridrzanje?.cancel();
@@ -656,6 +701,14 @@ class _PesemZaslonState extends State<PesemZaslon> {
     if (klicaj != null) {
       _kdoKlicaj(klicaj);
       return;
+    }
+    // Tap na levi ali desni rob (ozek pas), če ima gesta nastavljeno dejanje.
+    final sirina = (context.findRenderObject() as RenderBox?)?.size.width ?? 0;
+    if (sirina > 0 && e is PointerUpEvent) {
+      final pas = (sirina * 0.06).clamp(24.0, 60.0);
+      final x = e.localPosition.dx;
+      if (x < pas && _gesta(Gesta.leviRob)) return;
+      if (x > sirina - pas && _gesta(Gesta.desniRob)) return;
     }
     final zdaj = DateTime.now();
     if (_tapi.isNotEmpty &&
@@ -850,115 +903,204 @@ class _PesemZaslonState extends State<PesemZaslon> {
   }
 
   /// Gumbi in prikazi na [mesto] (zgoraj ali v spodnji vrstici), kot so izbrani v nastavitvah.
-  List<Widget> _orodja(BuildContext context, Mesto mesto) {
+  List<Widget> _orodja(BuildContext context, Mesto mesto) => [
+    for (final o in Nastavitve.aplikacija.orodjaNa(mesto)) ..._orodje(o),
+  ];
+
+  /// Gumbi enega orodja (prazno, če pri tej pesmi nima smisla).
+  List<Widget> _orodje(Orodje o) {
     final p = _pesem;
     final besedilo = _prikaziBesedilo && _besedila.isNotEmpty;
-    return [
-      for (final o in Nastavitve.aplikacija.orodjaNa(mesto))
-        ...switch (o) {
-          Orodje.spil => [
-            if (widget.spil case final spil?) SpilGumb(spil: spil, baza: widget.baza, prijava: widget.prijava),
-          ],
-          Orodje.bluetooth => [BluetoothIkona(baza: widget.baza)],
-          Orodje.midi => [const MidiLucki()],
-          Orodje.runda => [RundaGumb(baza: widget.baza)],
-          Orodje.pisava when besedilo && !Config.prekoVodje && widget.baza.smeUrejatiPesem(_pesem) => [
-            IconButton(
-              tooltip: 'Manjša pisava',
-              icon: const Icon(Icons.text_decrease),
-              onPressed: () => _spremeniPisavo(-2),
-            ),
-            IconButton(
-              tooltip: 'Večja pisava',
-              icon: const Icon(Icons.text_increase),
-              onPressed: () => _spremeniPisavo(2),
-            ),
-          ],
-          Orodje.pdf when _besedila.isNotEmpty && _pdfji.isNotEmpty => [
-            IconButton(
-              tooltip: _prikaziBesedilo ? 'Pokaži PDF' : 'Pokaži besedilo',
-              icon: Icon(_prikaziBesedilo ? Icons.picture_as_pdf : Icons.notes),
-              onPressed: () => setState(() {
-                _prikaziBesedilo = !_prikaziBesedilo;
-                _risanje.value = false;
-              }),
-            ),
-          ],
-          Orodje.uredi when widget.baza.smeUrejatiPesem(p) => [
-            IconButton(
-              tooltip: 'Uredi pesem',
-              icon: const Icon(Icons.edit_outlined),
-              // Ko je na zaslonu besedilo, se urejanje odpre pri besedilu.
-              onPressed: () => _uredi(zavihek: besedilo ? UrejanjePesmiZaslon.zavihekBesedila : 0),
-            ),
-          ],
-          Orodje.ura => [const Ura()],
-          Orodje.xyPad
-              when widget.baza.fx.gumbi.isNotEmpty ||
-                  (widget.baza.fx.xy?.nastavljen ?? false) ||
-                  widget.baza.jeAdministrator =>
-            [const FxGumb()],
-          Orodje.uvodi
-              when Midi.aplikacija.vklopljen ||
-                  Nastavitve.aplikacija.predvajajUvode ||
-                  ZvokSpila.aplikacija.lahkoPlayback =>
-            [
-              // Uho je skupno vsem na špilu; modro, dokler kakšna naprava predvaja uvod te pesmi.
-              ListenableBuilder(
-                listenable: ZvokSpila.aplikacija,
-                builder: (context, _) {
-                  final igra = ZvokSpila.aplikacija.uvod == widget.pesem.id;
-                  return IconButton(
-                    key: const ValueKey('uvodi'),
-                    tooltip: igra
-                        ? 'Uvod se predvaja'
-                        : Nastavitve.aplikacija.uvodi
-                        ? 'Uvodi vklopljeni: MIDI in zvočni uvod ob odprtju pesmi'
-                        : 'Uvodi izklopljeni',
-                    isSelected: Nastavitve.aplikacija.uvodi,
-                    icon: const Icon(Icons.hearing_disabled),
-                    selectedIcon: Icon(Icons.hearing, color: igra ? Colors.blue : null),
-                    onPressed: () => ZvokSpila.aplikacija.nastaviUho(!Nastavitve.aplikacija.uvodi),
-                  );
-                },
-              ),
-            ],
-          Orodje.playback when _pesem.playback.isNotEmpty && ZvokSpila.aplikacija.lahkoPlayback => [
-            ListenableBuilder(
-              listenable: ZvokSpila.aplikacija,
-              builder: (context, _) {
-                final igra = ZvokSpila.aplikacija.playback == widget.pesem.id;
-                return IconButton(
-                  key: const ValueKey('playback'),
-                  tooltip: igra ? 'Ustavi playback' : 'Predvajaj playback',
-                  icon: Icon(igra ? Icons.stop_circle : Icons.play_circle, color: igra ? Colors.blue : null),
-                  onPressed: () => ZvokSpila.aplikacija.preklopiPlayback(widget.pesem.id),
-                );
-              },
-            ),
-          ],
-          Orodje.youtube when _pesem.youtubeId != null => [
-            IconButton(
-              key: const ValueKey('youtube'),
-              tooltip: YoutubePesmi.vAplikaciji ? 'YouTube' : 'Odpri v YouTube',
-              isSelected: _youtube == widget.pesem.id,
-              // Napis YT, da je jasno, da gre za YouTube video.
-              icon: const ZnakYt(izbran: false),
-              selectedIcon: const ZnakYt(izbran: true),
-              onPressed: () {
-                final p = _pesem;
-                if (!YoutubePesmi.vAplikaciji && YoutubePesmi.predvajalnikZaTest == null) {
-                  YoutubePesmi.odpriZunaj(p.youtube, p.youtubeId!);
-                  return;
-                }
-                setState(() => _youtube = _youtube == p.id ? null : p.id);
-              },
-            ),
-          ],
-          _ => const <Widget>[],
-        },
-    ];
+    return switch (o) {
+      Orodje.spil => [
+        if (widget.spil case final spil?) SpilGumb(spil: spil, baza: widget.baza, prijava: widget.prijava),
+      ],
+      Orodje.bluetooth => [BluetoothIkona(baza: widget.baza)],
+      Orodje.midi => [const MidiLucki()],
+      Orodje.runda => [RundaGumb(baza: widget.baza)],
+      Orodje.pisava when besedilo && !Config.prekoVodje && widget.baza.smeUrejatiPesem(_pesem) => [
+        IconButton(
+          tooltip: 'Manjša pisava',
+          icon: const Icon(Icons.text_decrease),
+          onPressed: () => _spremeniPisavo(-2),
+        ),
+        IconButton(tooltip: 'Večja pisava', icon: const Icon(Icons.text_increase), onPressed: () => _spremeniPisavo(2)),
+      ],
+      Orodje.pdf when _besedila.isNotEmpty && _pdfji.isNotEmpty => [
+        IconButton(
+          tooltip: _prikaziBesedilo ? 'Pokaži PDF' : 'Pokaži besedilo',
+          icon: Icon(_prikaziBesedilo ? Icons.picture_as_pdf : Icons.notes),
+          onPressed: () => setState(() {
+            _prikaziBesedilo = !_prikaziBesedilo;
+            _risanje.value = false;
+          }),
+        ),
+      ],
+      Orodje.uredi when widget.baza.smeUrejatiPesem(p) => [
+        IconButton(
+          tooltip: 'Uredi pesem',
+          icon: const Icon(Icons.edit_outlined),
+          // Ko je na zaslonu besedilo, se urejanje odpre pri besedilu.
+          onPressed: () => _uredi(zavihek: besedilo ? UrejanjePesmiZaslon.zavihekBesedila : 0),
+        ),
+      ],
+      Orodje.ura => [const Ura()],
+      Orodje.xyPad
+          when widget.baza.fx.gumbi.isNotEmpty ||
+              (widget.baza.fx.xy?.nastavljen ?? false) ||
+              widget.baza.jeAdministrator =>
+        [const FxGumb()],
+      Orodje.uvodi
+          when Midi.aplikacija.vklopljen ||
+              Nastavitve.aplikacija.predvajajUvode ||
+              ZvokSpila.aplikacija.lahkoPlayback =>
+        [
+          // Uho je skupno vsem na špilu; modro, dokler kakšna naprava predvaja uvod te pesmi.
+          ListenableBuilder(
+            listenable: ZvokSpila.aplikacija,
+            builder: (context, _) {
+              final igra = ZvokSpila.aplikacija.uvod == widget.pesem.id;
+              return IconButton(
+                key: const ValueKey('uvodi'),
+                tooltip: igra
+                    ? 'Uvod se predvaja'
+                    : Nastavitve.aplikacija.uvodi
+                    ? 'Uvodi vklopljeni: MIDI in zvočni uvod ob odprtju pesmi'
+                    : 'Uvodi izklopljeni',
+                isSelected: Nastavitve.aplikacija.uvodi,
+                icon: const Icon(Icons.hearing_disabled),
+                selectedIcon: Icon(Icons.hearing, color: igra ? Colors.blue : null),
+                onPressed: () => ZvokSpila.aplikacija.nastaviUho(!Nastavitve.aplikacija.uvodi),
+              );
+            },
+          ),
+        ],
+      Orodje.playback when _pesem.playback.isNotEmpty && ZvokSpila.aplikacija.lahkoPlayback => [
+        ListenableBuilder(
+          listenable: ZvokSpila.aplikacija,
+          builder: (context, _) {
+            final igra = ZvokSpila.aplikacija.playback == widget.pesem.id;
+            return IconButton(
+              key: const ValueKey('playback'),
+              tooltip: igra ? 'Ustavi playback' : 'Predvajaj playback',
+              icon: Icon(igra ? Icons.stop_circle : Icons.play_circle, color: igra ? Colors.blue : null),
+              onPressed: () => ZvokSpila.aplikacija.preklopiPlayback(widget.pesem.id),
+            );
+          },
+        ),
+      ],
+      Orodje.youtube when _pesem.youtubeId != null => [
+        IconButton(
+          key: const ValueKey('youtube'),
+          tooltip: YoutubePesmi.vAplikaciji ? 'YouTube' : 'Odpri v YouTube',
+          isSelected: _youtube == widget.pesem.id,
+          // Napis YT, da je jasno, da gre za YouTube video.
+          icon: const ZnakYt(izbran: false),
+          selectedIcon: const ZnakYt(izbran: true),
+          onPressed: () {
+            final p = _pesem;
+            if (!YoutubePesmi.vAplikaciji && YoutubePesmi.predvajalnikZaTest == null) {
+              YoutubePesmi.odpriZunaj(p.youtube, p.youtubeId!);
+              return;
+            }
+            setState(() => _youtube = _youtube == p.id ? null : p.id);
+          },
+        ),
+      ],
+      _ => const <Widget>[],
+    };
   }
+
+  /// Skupina »Več«: veliki gumbi orodij »V skupini«, na koncu nastavitev, kaj je kje.
+  Future<void> _odpriSkupino() => showDialog<void>(
+    context: context,
+    builder: (dc) => StatefulBuilder(
+      builder: (dc, osvezi) {
+        final tema = Theme.of(dc);
+        Widget ploscica(String ime, Widget gumb, {Key? key}) => Listener(
+          key: key,
+          // Po dotiku se skupina zapre, razen če je gumb odprl nekaj novega (meni, urejanje).
+          onPointerUp: (_) => Future<void>.delayed(Duration.zero, () {
+            if (dc.mounted && (ModalRoute.of(dc)?.isCurrent ?? false)) Navigator.of(dc).pop();
+          }),
+          child: SizedBox(
+            width: 92,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(height: 64, child: FittedBox(child: gumb)),
+                Text(ime, textAlign: TextAlign.center, maxLines: 2, style: tema.textTheme.labelMedium),
+              ],
+            ),
+          ),
+        );
+        return AlertDialog(
+          key: const ValueKey('skupina'),
+          contentPadding: const EdgeInsets.all(16),
+          content: SingleChildScrollView(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 12,
+              children: [
+                for (final o in Nastavitve.aplikacija.orodjaNa(Mesto.skupina))
+                  for (final g in _orodje(o)) ploscica(o.kratko, g),
+                ploscica(
+                  'Nastavi',
+                  key: const ValueKey('skupina-nastavi'),
+                  IconButton(
+                    tooltip: 'Nastavi gumbe',
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: () async {
+                      await _nastaviOrodja(dc);
+                      osvezi(() {});
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+
+  /// Kje je posamezno orodje: zgoraj, v skupini ali skrito (spodaj se nastavi v nastavitvah).
+  Future<void> _nastaviOrodja(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (dc) => StatefulBuilder(
+      builder: (dc, osvezi) {
+        final n = Nastavitve.aplikacija;
+        return AlertDialog(
+          title: const Text('Gumbi pri pesmi'),
+          content: SizedBox(
+            width: 420,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final o in Orodje.values)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(o.kratko),
+                    trailing: DropdownButton<Mesto>(
+                      key: ValueKey('mesto-${o.name}'),
+                      value: n.mesto(o),
+                      onChanged: (m) async {
+                        if (m == null) return;
+                        await n.nastaviOrodje(o, m);
+                        osvezi(() {});
+                      },
+                      items: [for (final m in Mesto.values) DropdownMenuItem(value: m, child: Text(m.ime))],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.of(dc).pop(), child: const Text('Zapri'))],
+        );
+      },
+    ),
+  );
 
   /// Podatek v enem od treh delov vrstice nad ali pod pesmijo; null, če ga ni (prazen del).
   Widget? _info(
@@ -1253,51 +1395,148 @@ class _PesemZaslonState extends State<PesemZaslon> {
     );
   }
 
+  /// PDF čez cel zaslon (nastavitev): brez vrstic, dokler ne riše ali išče.
+  bool get _celZaslon =>
+      Nastavitve.aplikacija.pdfCelZaslon &&
+      !(_prikaziBesedilo && _besedila.isNotEmpty) &&
+      _pdfji.isNotEmpty &&
+      _pdf != null &&
+      !_risem &&
+      !_iskalnik;
+
+  /// Pri PDF-ju čez cel zaslon so vrstice vidne nekaj sekund po dotiku zgornjega roba.
+  bool _vrsticeVidne = false;
+  Timer? _skrijVrstice;
+
+  void _pokaziVrstice() {
+    _skrijVrstice?.cancel();
+    setState(() => _vrsticeVidne = true);
+    _skrijVrstice = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _vrsticeVidne = false);
+    });
+  }
+
+  /// Napis »Naslednja: …« čez PDF; dotik odpre naslednjo pesem (kot nožno stikalo).
+  Widget? _napisNaslednje(BuildContext context) {
+    final n = _naslednja;
+    if (n == null) return null;
+    final tema = Theme.of(context);
+    final ozadje = barvaHarmonike(widget.baza, n.harmonika) ?? tema.colorScheme.secondaryContainer;
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 8,
+      child: Center(
+        child: Material(
+          key: const ValueKey('naslednja-cez-pdf'),
+          color: ozadje.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              if (!Midi.aplikacija.sprozi(DejanjeMidi.naslednja)) _dejanje(DejanjeMidi.naslednja);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Text(
+                'Naslednja: ${napisVrste(n)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: kontrastnaBarva(ozadje), fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _zaslon(BuildContext context) {
     final p = _pesem;
-    return Scaffold(
-      appBar: AppBar(
-        // Naslov je v vrstici pod orodno vrstico, če je izbran tam; zgoraj ostane prostor za orodja.
-        title: Row(
-          children: [
-            OznakePesmi(pesem: p),
-            if (!Nastavitve.aplikacija.zgoraj.contains(InfoVrstice.naslov))
-              Flexible(child: Text(p.naslov, overflow: TextOverflow.ellipsis)),
-          ],
-        ),
-        actions: [
-          const CelozaslonskoGumb(),
-          _pomicnaOrodja(context, [
-            if (_neshranjenZoom)
-              IconButton(
-                tooltip: _novaPisava != null ? 'Shrani pisavo pesmi za vse' : 'Shrani povečavo za to pesem',
-                icon: const Icon(Icons.save_outlined),
-                onPressed: _shraniZoom,
-              ),
-            // Pesem ima posnetke ali je bila igrana na špilih: do njih tudi brez risanja.
-            if (_posnetki != null &&
-                ((widget.baza.posnetki[p.id]?.isNotEmpty ?? false) || (widget.baza.igranja[p.id]?.isNotEmpty ?? false)))
-              IconButton(
-                tooltip: 'Posnetki',
-                icon: Badge.count(
-                  count: widget.baza.posnetki[p.id]?.length ?? 0,
-                  isLabelVisible: widget.baza.posnetki[p.id]?.isNotEmpty ?? false,
-                  child: const Icon(Icons.mic_none),
-                ),
-                onPressed: () => _posnetki!(false),
-              ),
-            ..._orodja(context, Mesto.zgoraj),
-            IkonaNeposlanih(baza: widget.baza, prijava: widget.prijava),
-            const SizedBox(width: 4),
-          ]),
+    final celZaslon = _celZaslon;
+    if (!celZaslon) _vrsticeVidne = false;
+    final vrh = AppBar(
+      // Naslov je v vrstici pod orodno vrstico, če je izbran tam; zgoraj ostane prostor za orodja.
+      title: Row(
+        children: [
+          OznakePesmi(pesem: p),
+          if (!Nastavitve.aplikacija.zgoraj.contains(InfoVrstice.naslov))
+            Flexible(child: Text(p.naslov, overflow: TextOverflow.ellipsis)),
         ],
-        bottom: _zgornjaVrstica(context),
       ),
+      actions: [
+        const CelozaslonskoGumb(),
+        _pomicnaOrodja(context, [
+          if (_neshranjenZoom)
+            IconButton(
+              tooltip: _novaPisava != null ? 'Shrani pisavo pesmi za vse' : 'Shrani povečavo za to pesem',
+              icon: const Icon(Icons.save_outlined),
+              onPressed: _shraniZoom,
+            ),
+          // Pesem ima posnetke ali je bila igrana na špilih: do njih tudi brez risanja.
+          if (_posnetki != null &&
+              ((widget.baza.posnetki[p.id]?.isNotEmpty ?? false) || (widget.baza.igranja[p.id]?.isNotEmpty ?? false)))
+            IconButton(
+              tooltip: 'Posnetki',
+              icon: Badge.count(
+                count: widget.baza.posnetki[p.id]?.length ?? 0,
+                isLabelVisible: widget.baza.posnetki[p.id]?.isNotEmpty ?? false,
+                child: const Icon(Icons.mic_none),
+              ),
+              onPressed: () => _posnetki!(false),
+            ),
+          ..._orodja(context, Mesto.zgoraj),
+          IkonaNeposlanih(baza: widget.baza, prijava: widget.prijava),
+          const SizedBox(width: 4),
+        ]),
+        // Skupina »Več« je vedno skrajno desno (tudi prazna, zaradi nastavitve gumbov).
+        IconButton(
+          key: const ValueKey('skupina-vec'),
+          tooltip: 'Več',
+          icon: const Icon(Icons.expand_circle_down_outlined),
+          onPressed: _odpriSkupino,
+        ),
+      ],
+      bottom: _zgornjaVrstica(context),
+    );
+    final spodaj = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?vrsticaNaslednjih(context, widget.spil, widget.baza, _odpri, trenutna: p, prijava: widget.prijava),
+        ?_vrsticaGumbov(context),
+        if (!_risem) _spodnjaVrstica(context),
+        ?widget.spodaj,
+      ],
+    );
+    return Scaffold(
+      appBar: celZaslon ? null : vrh,
       body: Stack(
         children: [
           Positioned.fill(
-            child: FxOkvir(baza: widget.baza, api: () => _apiZaBranje, pesem: widget.pesem.id, child: _telo(context)),
+            child: SafeArea(
+              left: celZaslon,
+              right: celZaslon,
+              top: celZaslon,
+              bottom: celZaslon,
+              child: FxOkvir(baza: widget.baza, api: () => _apiZaBranje, pesem: widget.pesem.id, child: _telo(context)),
+            ),
           ),
+          if (celZaslon) ...[
+            ?_napisNaslednje(context),
+            // Dotik zgornjega roba pokaže vrstici za nekaj sekund.
+            Positioned(
+              key: const ValueKey('rob-vrstice'),
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.paddingOf(context).top + 24,
+              child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _pokaziVrstice),
+            ),
+            if (_vrsticeVidne) ...[
+              Positioned(top: 0, left: 0, right: 0, child: vrh),
+              Positioned(left: 0, right: 0, bottom: 0, child: spodaj),
+            ],
+          ],
           if (_youtube == widget.pesem.id && _pesem.youtubeId != null)
             Positioned(
               right: 8,
@@ -1311,15 +1550,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
             ),
         ],
       ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ?vrsticaNaslednjih(context, widget.spil, widget.baza, _odpri, trenutna: p, prijava: widget.prijava),
-          ?_vrsticaGumbov(context),
-          if (!_risem) _spodnjaVrstica(context),
-          ?widget.spodaj,
-        ],
-      ),
+      bottomNavigationBar: celZaslon ? null : spodaj,
     );
   }
 
@@ -1336,7 +1567,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
         klicaji: _klicaji,
         risbeSkupne: widget.baza.risbeSkupne,
         smeSkupno: _smeSkupno,
-        zacniSkupno: widget.hitroUrejanje,
+        // Urednik pesmi privzeto riše skupno (vidijo vsi), ostali osebno.
+        zacniSkupno: true,
         posnetki: _posnetki,
         vrsticaPlaybacka: _vrsticaPlaybacka,
         sledi: widget.spil == null ? null : _sledi,
@@ -1360,7 +1592,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
         klicaji: _klicaji,
         risbeSkupne: widget.baza.risbeSkupne,
         smeSkupno: _smeSkupno,
-        zacniSkupno: widget.hitroUrejanje,
+        // Urednik pesmi privzeto riše skupno (vidijo vsi), ostali osebno.
+        zacniSkupno: true,
         posnetki: _posnetki,
         obPovecavi: (z) => setState(() => _novaPdf = (z,)),
         sledi: widget.spil == null ? null : _sledi,
