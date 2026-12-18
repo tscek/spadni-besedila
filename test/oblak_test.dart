@@ -230,4 +230,46 @@ void main() {
     // Auto se poveže sama.
     await _pocakaj(() => naprava.povezan && naprava.prekInterneta);
   });
+
+  test('glavno stikalo: izklop pusti napravo samo z vrsto; ob povezavi vpraša, katera vrsta velja', () async {
+    final baza = await _baza();
+    final oblak = _Oblak();
+    final vodja = Spil(streznik: _Prazen.new, iskalec: () => const Stream.empty(), oblak: (_) => oblak);
+    final naprava = Spil(iskalec: () => const Stream.empty(), oblak: (_) => oblak)..baza = baza;
+    addTearDown(() async {
+      await naprava.ustavi();
+      await vodja.ustavi();
+    });
+    await vodja.zacniVoditi(baza);
+    vodja.dodajNaslednjo(const Naslednja(pesem: 'a'));
+    naprava.sledi(naslovOblaka(_kljuc));
+    await _pocakaj(() => naprava.povezan && naprava.naslednje.length == 1);
+
+    // Izklop: naprava je sama, kopija vrste ostane in jo lahko spreminja.
+    await naprava.nastaviIzklopljen(true);
+    expect(naprava.vloga, VlogaSpila.nic);
+    expect(naprava.izklopljen, isTrue);
+    expect((await SharedPreferences.getInstance()).getBool(Spil.kljucIzklopa), isTrue);
+    expect(naprava.naslednje.map((n) => n.pesem), ['a']);
+    naprava.dodajNaslednjo(const Naslednja(pesem: 'b'));
+    expect(naprava.naslednje.map((n) => n.pesem), ['a', 'b']);
+
+    // Vklop in povezava: vrsti se razlikujeta, vpraša ta naprava.
+    naprava.sledi(naslovOblaka(_kljuc));
+    expect(naprava.izklopljen, isFalse);
+    await _pocakaj(() => naprava.razlicnaVrsta.value != null);
+    expect(naprava.razlicnaVrsta.value!.moja.map((n) => n.pesem), ['a', 'b']);
+    expect(naprava.razlicnaVrsta.value!.vodjeva.map((n) => n.pesem), ['a']);
+    // Zamenjaj z mojo: vsi dobijo njeno vrsto.
+    naprava.obnoviVrsto(naprava.razlicnaVrsta.value!.moja);
+    await _pocakaj(() => vodja.naslednje.length == 2);
+
+    // Brez sprememb ne vpraša.
+    naprava.razlicnaVrsta.value = null;
+    await naprava.nastaviIzklopljen(true);
+    naprava.sledi(naslovOblaka(_kljuc));
+    await _pocakaj(() => naprava.povezan && naprava.naslednje.length == 2);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(naprava.razlicnaVrsta.value, isNull);
+  });
 }

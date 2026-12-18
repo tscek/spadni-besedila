@@ -31,6 +31,14 @@ Future<PrivzetaVloga> privzetaVloga() async {
 /// Ob zagonu: vodja začne voditi, sledilec poišče vodjo in se poveže.
 /// Spletna različica (npr. iPad v Safariju) vodje na WiFi-ju ne more iskati, prek interneta pa ga najde.
 Future<void> zacniPrivzetoVlogo(Spil spil, Baza baza) async {
+  // Glavno stikalo izklopljeno: naprava ostane sama.
+  try {
+    spil.izklopljen = (await SharedPreferences.getInstance()).getBool(Spil.kljucIzklopa) ?? false;
+  } catch (_) {}
+  if (spil.izklopljen) {
+    spil.ponujaj = false;
+    return;
+  }
   if (kIsWeb) {
     if (!Config.prekoVodje) spil.isciVodjoVOzadju();
     return;
@@ -44,6 +52,65 @@ Future<void> zacniPrivzetoVlogo(Spil spil, Baza baza) async {
     case PrivzetaVloga.auto when !Config.prekoVodje:
       spil.isciVodjoVOzadju();
     default:
+  }
+}
+
+/// Tap na gumb Špil: izklopi špil (naprava je sama) ali ga vklopi v izbrani vlogi.
+Future<void> preklopiSpil(Spil spil, Baza baza) async {
+  if (!spil.izklopljen) return spil.nastaviIzklopljen(true);
+  await spil.nastaviIzklopljen(false);
+  // iPad prek vodje: spet sledi vodji, s katerega je stran.
+  if (Config.prekoVodje) return spil.sledi(Uri.parse('ws://${Uri.base.host}:${Uri.base.port}/ws'));
+  await zacniPrivzetoVlogo(spil, baza);
+}
+
+/// Ob povezavi ima vodja drugačno čakalno vrsto kot ta naprava: kateri naj velja.
+Future<void> vprasajZaVrsto(
+  BuildContext context,
+  Spil spil, {
+  required List<Naslednja> moja,
+  required List<Naslednja> vodjeva,
+}) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final izbira = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Vodja ima drugačno čakalno vrsto'),
+      content: Text('Pri vodji: ${vodjeva.length} pesmi. Tvoja: ${moja.length} pesmi.'),
+      actions: [
+        TextButton(
+          key: const ValueKey('vrsta-dodaj-moje'),
+          onPressed: () => Navigator.pop(c, 'dodaj'),
+          child: const Text('Dodaj moje na konec'),
+        ),
+        TextButton(
+          key: const ValueKey('vrsta-zamenjaj'),
+          onPressed: () => Navigator.pop(c, 'zamenjaj'),
+          child: const Text('Zamenjaj z mojo'),
+        ),
+        FilledButton(
+          key: const ValueKey('vrsta-obdrzi'),
+          onPressed: () => Navigator.pop(c, 'obdrzi'),
+          child: const Text('Obdrži vodjevo'),
+        ),
+      ],
+    ),
+  );
+  switch (izbira) {
+    case 'zamenjaj':
+      spil.obnoviVrsto(moja);
+      messenger?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 10),
+          content: const Text('Čakalna vrsta je zdaj tvoja (pri vseh).'),
+          action: SnackBarAction(label: 'Razveljavi', onPressed: () => spil.obnoviVrsto(vodjeva)),
+        ),
+      );
+    case 'dodaj':
+      final ze = {for (final n in vodjeva) n.pesem};
+      for (final n in moja) {
+        if (!ze.contains(n.pesem)) spil.dodajNaslednjo(n);
+      }
   }
 }
 
@@ -148,11 +215,6 @@ class SpilGumb extends StatelessWidget {
     return ListenableBuilder(
       listenable: spil,
       builder: (context, _) {
-        // Spletna različica z interneta (https) se z vodjo na WiFi-ju ne sme povezati: ponudi prehod na naslov
-        // vodje. Prek interneta se poveže sama (Auto), takrat je gumb kot drugje.
-        if (kIsWeb && !Config.prekoVodje && spil.vloga == VlogaSpila.nic) {
-          return IconButton(tooltip: 'Špil', onPressed: () => _odpriVodjo(context), icon: const Icon(Icons.cast));
-        }
         // Samo ikona: vodja s številom sledilcev (zeleno WiFi, modro internet), povezan sledilec zelen
         // (WiFi) ali moder (internet), brez povezave rdeč, padla povezava utripa rdeče, dokler se ne obnovi.
         const zelena = Color(0xFF43A047);
@@ -174,6 +236,11 @@ class SpilGumb extends StatelessWidget {
           VlogaSpila.sledilec when spil.povezan => (Icons.cast_connected, zelena, 'Povezan z vodjo prek WiFi-ja'),
           VlogaSpila.sledilec when spil.prekinjeno => (Icons.cast, rdeca, 'Povezava z vodjo je padla'),
           VlogaSpila.sledilec => (Icons.cast, rdeca, 'Iščem vodjo'),
+          VlogaSpila.nic when spil.izklopljen => (
+            Icons.wifi_tethering_off,
+            Theme.of(context).colorScheme.outline,
+            'Špil izklopljen: tap vklopi',
+          ),
           VlogaSpila.nic => (Icons.cast, Theme.of(context).colorScheme.onSurfaceVariant, 'Špil'),
         };
         Widget ikonaGumba = Icon(ikona, color: barva);
@@ -195,7 +262,22 @@ class SpilGumb extends StatelessWidget {
           );
         }
         if (spil.vloga == VlogaSpila.sledilec && spil.prekinjeno) ikonaGumba = _Utripa(child: ikonaGumba);
-        return IconButton(tooltip: opis, onPressed: () => _meni(context), icon: ikonaGumba);
+        // Tap: glavno stikalo (vklop/izklop špila), pridržanje: meni.
+        return Tooltip(
+          message: opis,
+          triggerMode: TooltipTriggerMode.manual,
+          child: InkResponse(
+            key: const ValueKey('gumb-spil'),
+            radius: 22,
+            onTap: () => preklopiSpil(spil, baza),
+            onLongPress: () => _meni(context),
+            onSecondaryTap: () => _meni(context),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Semantics(button: true, label: opis, child: ikonaGumba),
+            ),
+          ),
+        );
       },
     );
   }
@@ -388,6 +470,37 @@ class SpilGumb extends StatelessWidget {
           ),
         ],
         if (spil.vloga == VlogaSpila.nic) ...[
+          ListTile(
+            key: const ValueKey('glavno-stikalo'),
+            leading: Icon(spil.izklopljen ? Icons.wifi_tethering : Icons.wifi_tethering_off),
+            title: Text(spil.izklopljen ? 'Vklopi špil' : 'Izklopi špil'),
+            subtitle: const Text('Isto naredi tap na gumb Špil'),
+            onTap: () {
+              zapri();
+              preklopiSpil(spil, baza);
+            },
+          ),
+          // Vodje, ki jih naprava vidi (tudi prek interneta): ročna povezava, npr. po Nehaj slediti.
+          for (final MapEntry(key: ws, value: ime) in spil.vidniVodje.entries)
+            ListTile(
+              key: ValueKey('povezi-$ws'),
+              leading: Icon(ws.scheme == 'oblak' ? Icons.cloud_outlined : Icons.wifi),
+              title: Text('Poveži z vodjo${ime.isEmpty ? '' : ' $ime'}'),
+              onTap: () {
+                zapri();
+                spil.poveziZ(ws);
+              },
+            ),
+          if (kIsWeb)
+            ListTile(
+              leading: const Icon(Icons.wifi),
+              title: const Text('Odpri naslov vodje na WiFi-ju'),
+              subtitle: const Text('Brez interneta: stran vodje na istem WiFi-ju'),
+              onTap: () {
+                zapri();
+                _odpriVodjo(zaslon);
+              },
+            ),
           if (lahkoVodi)
             ListTile(
               leading: const Icon(Icons.cast),
@@ -400,11 +513,12 @@ class SpilGumb extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.cast_connected),
             title: const Text('Sledi vodji'),
-            subtitle: const Text('Vodjo poišče sam na istem WiFi-ju'),
+            subtitle: Text(kIsWeb ? 'Vodjo poišče sam prek interneta' : 'Vodjo poišče sam (WiFi ali internet)'),
             onTap: () async {
               zapri();
               final prefs = await SharedPreferences.getInstance();
-              spil.samodejnoSledi(zadnji: naslovWebSocket(prefs.getString(_kljucVodje) ?? ''));
+              if (spil.izklopljen) await spil.nastaviIzklopljen(false);
+              spil.samodejnoSledi(zadnji: kIsWeb ? null : naslovWebSocket(prefs.getString(_kljucVodje) ?? ''));
             },
           ),
         ],
@@ -481,6 +595,8 @@ class _IzbiraPrivzeteState extends State<_IzbiraPrivzete> {
     await prefs.setString(_kljucVloge, v.name);
     // Izbira velja takoj, ne šele ob naslednjem zagonu.
     final spil = widget.spil;
+    // Izbira vloge vklopi tudi glavno stikalo.
+    if (spil.izklopljen) await spil.nastaviIzklopljen(false);
     spil.ponujaj = false;
     if (v == PrivzetaVloga.auto && !Config.prekoVodje) spil.isciVodjoVOzadju();
     if (v == PrivzetaVloga.vodja && spil.vloga != VlogaSpila.vodja) await spil.zacniVoditi(widget.baza);

@@ -174,6 +174,14 @@ Future<void> main(List<String> argumenti) async {
       ),
     );
   });
+  // Naprava je bila sama in je spremenila čakalno vrsto: ob povezavi vpraša člana na njej, katera velja.
+  spil.razlicnaVrsta.addListener(() {
+    final r = spil.razlicnaVrsta.value;
+    final c = navigator.currentContext;
+    if (r == null || c == null) return;
+    spil.razlicnaVrsta.value = null;
+    vprasajZaVrsto(c, spil, moja: r.moja, vodjeva: r.vodjeva);
+  });
   spil.obvestilo.addListener(() {
     final o = spil.obvestilo.value;
     if (o == null) return;

@@ -210,6 +210,7 @@ class Spil extends ChangeNotifier {
 
   Future<void> zacniVoditi(Baza baza) async {
     if (vloga == VlogaSpila.vodja) return;
+    if (izklopljen) await nastaviIzklopljen(false);
     await ustavi();
     final lokalni = _ustvariStreznik();
     if (lokalni == null) {
@@ -362,7 +363,8 @@ class Spil extends ChangeNotifier {
   void obnoviVrsto(List<Naslednja> vrsta) => _spremeni({
     'ukaz': 'nastavi',
     'pesmi': [for (final n in vrsta) n.pesem],
-    'vrsta': [for (final n in vrsta) n.vJson()],
+    // Ne »vrsta«: tako se imenuje vrsta sporočila (sledilec bi jo vodji prepisal).
+    'seznam': [for (final n in vrsta) n.vJson()],
   });
 
   /// Odstrani [i]-to pesem s seznamčka.
@@ -554,10 +556,10 @@ class Spil extends ChangeNotifier {
         }
       case 'zvok':
         ZvokSpila.aplikacija.odSledilca(u);
-      case 'nastavi' when u['vrsta'] is List:
+      case 'nastavi' when u['seznam'] is List:
         final ze = <String>{};
         _nastaviNaslednje([
-          for (final j in (u['vrsta'] as List).whereType<Map>())
+          for (final j in (u['seznam'] as List).whereType<Map>())
             if (Naslednja.izJson(j.cast<String, dynamic>()) case final n when n.pesem.isNotEmpty && ze.add(n.pesem)) n,
         ]);
       case 'nastavi' when u['pesmi'] is List:
@@ -627,6 +629,51 @@ class Spil extends ChangeNotifier {
 
   /// Vodja, s katerim se je naprava v vlogi Auto pravkar sama povezala (obvestilo z gumbom Prekini).
   final ponujenVodja = ValueNotifier<({Uri ws, String ime})?>(null);
+
+  /// Glavno stikalo (tap na gumb Špil): izklopljena naprava je sama in se ne poveže, dokler ga član ne vklopi
+  /// ali sam ne izbere vodenja ali sledenja. Zapomni si ga tudi po ponovnem zagonu.
+  bool izklopljen = false;
+
+  static const kljucIzklopa = 'spil_izklopljen';
+
+  /// Izklop ustavi špil (brez zavrnitve vodij, da se ob vklopu Auto takoj spet poveže); vklop le zapiše stanje,
+  /// vlogo nato začne klicatelj.
+  Future<void> nastaviIzklopljen(bool v) async {
+    izklopljen = v;
+    if (v) {
+      ponujaj = false;
+      // Kopija vrste ostane: sam jo lahko spreminja, ob ponovni povezavi se vpraša, katera velja.
+      final vrsta = naslednje;
+      await ustavi(rocno: false);
+      naslednje = vrsta;
+    } else {
+      _zavrnjeni.clear();
+    }
+    notifyListeners();
+    try {
+      await (await SharedPreferences.getInstance()).setBool(kljucIzklopa, v);
+    } catch (_) {}
+  }
+
+  /// Čakalna vrsta te naprave, preden se je (sama) povezala z vodjo; primerja se s prvo vodjevo.
+  List<Naslednja>? _mojaPredPovezavo;
+
+  /// Ob povezavi je imela naprava drugačno čakalno vrsto kot vodja: aplikacija vpraša, katera velja.
+  final razlicnaVrsta = ValueNotifier<({List<Naslednja> moja, List<Naslednja> vodjeva})?>(null);
+
+  static bool _enakaVrsta(List<Naslednja> a, List<Naslednja> b) =>
+      a.length == b.length && [for (var i = 0; i < a.length; i++) a[i].pesem == b[i].pesem].every((x) => x);
+
+  /// Član ročno izbere vodjo (npr. po Nehaj slediti): zavrnitev tega vodje ne velja več.
+  void poveziZ(Uri ws) {
+    _zavrnjeni.remove(ws);
+    final auto = ponujaj;
+    sledi(ws);
+    _auto = auto;
+  }
+
+  /// Vodje, ki jih naprava trenutno vidi (WiFi ali internet), za ročno povezavo iz menija.
+  Map<Uri, String> get vidniVodje => Map.unmodifiable(najdeniVodje);
 
   /// Sledilec, ki se je povezal sam v vlogi Auto: ko vodje dalj časa ni, je spet sama in išče naprej.
   bool _auto = false;
@@ -771,6 +818,9 @@ class Spil extends ChangeNotifier {
   /// Sledilec: poveži se z vodjo na [ws] (npr. ws://192.168.1.5:8765/ws). Ob prekinitvi se poveže znova.
   void sledi(Uri ws) {
     if (vloga == VlogaSpila.vodja) return;
+    if (izklopljen) nastaviIzklopljen(false).ignore();
+    // Naprava je bila sama: njena vrsta se ob povezavi primerja z vodjevo.
+    if (vloga == VlogaSpila.nic) _mojaPredPovezavo = naslednje;
     _ustaviSledenje();
     vloga = VlogaSpila.sledilec;
     _naslovVodje = ws;
@@ -857,10 +907,17 @@ class Spil extends ChangeNotifier {
               (j['klicaji'] as List).whereType<Map>().map((m) => m.cast<String, dynamic>()).toList(),
             );
           } else if (j['vrsta'] == 'naslednje') {
-            naslednje = List.unmodifiable([
+            final vodjeva = List<Naslednja>.unmodifiable([
               for (final n in (j['seznam'] as List?) ?? const [])
                 if (n is Map) Naslednja.izJson(n.cast<String, dynamic>()),
             ]);
+            // Prva vrsta po povezavi: če je bila tu (sama) drugačna, vpraša člana na tej napravi.
+            final moja = _mojaPredPovezavo;
+            _mojaPredPovezavo = null;
+            if (moja != null && moja.isNotEmpty && !_enakaVrsta(moja, vodjeva)) {
+              razlicnaVrsta.value = (moja: moja, vodjeva: vodjeva);
+            }
+            naslednje = vodjeva;
             notifyListeners();
           }
         },
@@ -922,9 +979,9 @@ class Spil extends ChangeNotifier {
     prekinjeno = false;
   }
 
-  Future<void> ustavi() async {
-    // Auto: član je sam prekinil, zato se s temi vodji do ponovnega zagona ne poveže več sam.
-    if (_auto) _zavrnjeni.addAll([?_naslovVodje, ...najdeniVodje.keys]);
+  /// [rocno]: član je sam prekinil (v Auto se s temi vodji do ponovnega zagona ne poveže več sam).
+  Future<void> ustavi({bool rocno = true}) async {
+    if (_auto && rocno) _zavrnjeni.addAll([?_naslovVodje, ...najdeniVodje.keys]);
     _auto = false;
     _autoKonec?.cancel();
     _autoKonec = null;
