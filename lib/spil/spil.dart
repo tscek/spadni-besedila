@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../baza.dart';
 import '../config.dart';
@@ -12,6 +11,7 @@ import '../odigrane.dart';
 import '../runda.dart';
 import '../snemanje.dart';
 import '../zvok_spila.dart';
+import 'oblak.dart';
 import 'preizkus.dart';
 import 'streznik.dart';
 
@@ -73,16 +73,27 @@ class Naslednja {
 
 enum VlogaSpila { nic, vodja, sledilec }
 
-/// Sinhronizacija na špilu prek lokalnega WiFi-ja (brez interneta).
+/// Sinhronizacija na špilu prek lokalnega WiFi-ja, po želji tudi prek interneta.
 /// Vodja zažene strežnik ([StreznikVodje]) in pošilja [StanjeSpila]; sledilci ga prek WebSocketa
 /// prejemajo in pokažejo isto pesem iz svoje lokalne kopije.
+///
+/// Internet: če skripta pošlje naslov baze (Firebase), vodja vse pošilja tudi tja. Sledilec, ki vodje na
+/// WiFi-ju ne najde, ga najde prek interneta; ko se vodja pojavi na WiFi-ju, preklopi nanj.
 class Spil extends ChangeNotifier {
-  Spil({StreznikVodje? Function()? streznik, Stream<NajdenVodja> Function()? iskalec})
-    : _ustvariStreznik = streznik ?? ustvariStreznik,
-      _isciVodjo = iskalec ?? isciVodjo;
+  Spil({
+    StreznikVodje? Function()? streznik,
+    Stream<NajdenVodja> Function()? iskalec,
+    Oblak Function(String url)? oblak,
+  }) : _ustvariStreznik = streznik ?? ustvariStreznik,
+       _isciVodjo = iskalec ?? isciVodjo,
+       _oblak = oblak ?? OblakRtdb.new;
 
   final StreznikVodje? Function() _ustvariStreznik;
   final Stream<NajdenVodja> Function() _isciVodjo;
+  final Oblak Function(String url) _oblak;
+
+  /// Sledilec najprej toliko časa išče vodjo na WiFi-ju, šele nato vzame vodjo prek interneta.
+  static Duration cakanjeNaWifi = const Duration(seconds: 6);
 
   VlogaSpila vloga = VlogaSpila.nic;
 
@@ -153,7 +164,7 @@ class Spil extends ChangeNotifier {
   bool prekinjeno = false;
 
   StreznikVodje? _streznik;
-  WebSocketChannel? _kanal;
+  KanalVodje? _kanal;
   StreamSubscription<dynamic>? _poslusam;
   Timer? _ponovnaPovezava;
   Uri? _naslovVodje;
@@ -182,7 +193,14 @@ class Spil extends ChangeNotifier {
   Uri? get vodja => _naslovVodje;
 
   /// Sledilec: naslov vodje, s katerim se povezuje (npr. 192.168.1.5:8765).
-  String? get naslovVodje => _naslovVodje == null ? null : '${_naslovVodje!.host}:${_naslovVodje!.port}';
+  String? get naslovVodje => _naslovVodje == null
+      ? null
+      : jeOblak(_naslovVodje)
+      ? 'prek interneta'
+      : '${_naslovVodje!.host}:${_naslovVodje!.port}';
+
+  /// Sledilec je povezan prek interneta (ne prek WiFi-ja).
+  bool get prekInterneta => jeOblak(_naslovVodje);
 
   /// Ali naprava lahko vodi (strežnika v brskalniku ni mogoče zagnati).
   bool get lahkoVodi => _ustvariStreznik() != null;
@@ -190,12 +208,20 @@ class Spil extends ChangeNotifier {
   Future<void> zacniVoditi(Baza baza) async {
     if (vloga == VlogaSpila.vodja) return;
     await ustavi();
-    final s = _ustvariStreznik();
-    if (s == null) {
+    final lokalni = _ustvariStreznik();
+    if (lokalni == null) {
       napaka = 'Ta naprava ne more voditi špila.';
       notifyListeners();
       return;
     }
+    // Vodja pošilja tudi prek interneta, če ga skripta omogoča.
+    final s = switch (baza.oblakSpila) {
+      final o? when !Config.prekoVodje => DvaStreznika(
+        lokalni,
+        StreznikOblak(_oblak(o.url), o.kljuc, ime: baza.imeClana),
+      ),
+      _ => lokalni,
+    };
     try {
       naslov = await s.zacni(baza, (n) {
         // Nov sledilec (npr. osvežen iPad) dobi trenutni čas runde, ne tistega ob zadnji spremembi.
@@ -435,7 +461,7 @@ class Spil extends ChangeNotifier {
 
   void _posljiVodji(Map<String, dynamic> sporocilo) {
     try {
-      _kanal?.sink.add(jsonEncode(sporocilo));
+      _kanal?.poslji(jsonEncode(sporocilo));
     } catch (_) {}
   }
 
@@ -607,10 +633,23 @@ class Spil extends ChangeNotifier {
 
   /// Posluša vodje, ki se oglašajo na omrežju (sledilec se poveže; rezervni vodja preda vodenje nazaj).
   void _poslusajVodje() {
+    _zacetekIskanja ??= DateTime.now();
+    if (_iskanjeOblak == null && !Config.prekoVodje) {
+      if (baza?.oblakSpila case final o?) {
+        _iskanjeOblak = isciVodjoVOblaku(_oblak(o.url), o.kljuc).listen(_najdenVOblaku, onError: (Object _) {});
+      }
+    }
     _iskanje ??= _isciVodjo().listen(
       (v) {
         final ws = naslovWebSocket(v.naslov);
         if (ws == null) return;
+        _zadnjiNaWifi = DateTime.now();
+        // Vodja je na WiFi-ju: sledilec prek interneta preklopi nanj (hitrejše).
+        if (vloga == VlogaSpila.sledilec && prekInterneta) {
+          najdeniVodje[ws] = v.ime;
+          sledi(ws);
+          return;
+        }
         if (najdeniVodje[ws] != v.ime) {
           najdeniVodje[ws] = v.ime;
           notifyListeners();
@@ -633,6 +672,28 @@ class Spil extends ChangeNotifier {
         notifyListeners();
       },
     );
+  }
+
+  StreamSubscription<NajdenVodja>? _iskanjeOblak;
+  DateTime? _zacetekIskanja;
+  DateTime? _zadnjiNaWifi;
+
+  /// Vodja prek interneta: samo, če ga na WiFi-ju ni (po [cakanjeNaWifi] od začetka iskanja).
+  void _najdenVOblaku(NajdenVodja v) {
+    final ws = naslovWebSocket(v.naslov);
+    if (ws == null || vloga == VlogaSpila.vodja) return;
+    final zdaj = DateTime.now();
+    if (zdaj.difference(_zacetekIskanja ?? zdaj) < cakanjeNaWifi) return;
+    if (_zadnjiNaWifi case final t? when zdaj.difference(t) < const Duration(seconds: 10)) return;
+    if (najdeniVodje[ws] != v.ime) {
+      najdeniVodje[ws] = v.ime;
+      notifyListeners();
+    }
+    if (ws == _naslovVodje) _zadnjiOglasVodje = zdaj;
+    if (vloga == VlogaSpila.sledilec && !povezan && ws != _naslovVodje) sledi(ws);
+    if (vloga == VlogaSpila.nic && ponujaj && _ponujeni.add(ws)) {
+      ponujenVodja.value = (ws: ws, ime: v.ime);
+    }
   }
 
   /// Rezervni vodja: koliko časa brez vodje, preden ta naprava prevzame vodenje.
@@ -702,7 +763,9 @@ class Spil extends ChangeNotifier {
     final ws = _naslovVodje;
     if (ws == null || vloga != VlogaSpila.sledilec) return;
     try {
-      final kanal = WebSocketChannel.connect(ws);
+      final o = baza?.oblakSpila;
+      if (jeOblak(ws) && o == null) throw StateError('Internet ni nastavljen');
+      final KanalVodje kanal = jeOblak(ws) ? KanalOblak(_oblak(o!.url), ws.path) : KanalWebSocket(ws);
       _kanal = kanal;
       kanal.ready.then((_) {
         if (_kanal != kanal) return;
@@ -715,7 +778,7 @@ class Spil extends ChangeNotifier {
         _nadzorUtripa = Timer.periodic(const Duration(seconds: 2), (_) {
           if (_kanal != kanal || !_vodjaUtripa) return;
           if (DateTime.now().difference(_zadnjiSignal) > tisinaUtripa) {
-            kanal.sink.close().ignore();
+            kanal.zapri().ignore();
             _prekinjeno(kanal);
           }
         });
@@ -787,7 +850,7 @@ class Spil extends ChangeNotifier {
     }
   }
 
-  void _prekinjeno(WebSocketChannel? kanal) {
+  void _prekinjeno(KanalVodje? kanal) {
     if (kanal != null && kanal != _kanal) return;
     Runda.aplikacija.vodji = null;
     Odigrane.aplikacija.vodji = null;
@@ -806,7 +869,10 @@ class Spil extends ChangeNotifier {
     _poslusam?.cancel();
     _kanal = null;
     _ponovnaPovezava?.cancel();
-    if (vloga == VlogaSpila.sledilec) _ponovnaPovezava = Timer(const Duration(seconds: 1), _povezi);
+    if (vloga == VlogaSpila.sledilec) {
+      // Prek interneta redkeje (vsak poskus je nov prenos iz baze).
+      _ponovnaPovezava = Timer(Duration(seconds: prekInterneta ? 5 : 1), _povezi);
+    }
     if (vloga == VlogaSpila.sledilec && _bilPovezan && _jeRezerva) {
       _rezerva ??= Timer(cakanjeRezerve, () => _prevzemi().ignore());
     }
@@ -827,7 +893,7 @@ class Spil extends ChangeNotifier {
     _rezerva = null;
     _bilPovezan = false;
     _poslusam?.cancel();
-    _kanal?.sink.close();
+    _kanal?.zapri();
     _kanal = null;
     povezan = false;
     prekinjeno = false;
@@ -836,6 +902,9 @@ class Spil extends ChangeNotifier {
   Future<void> ustavi() async {
     await _iskanje?.cancel();
     _iskanje = null;
+    await _iskanjeOblak?.cancel();
+    _iskanjeOblak = null;
+    _zacetekIskanja = null;
     najdeniVodje.clear();
     // Kopija vodjevega seznamčka ne velja več.
     if (vloga == VlogaSpila.sledilec) naslednje = const [];
@@ -870,6 +939,7 @@ class Spil extends ChangeNotifier {
 Uri? naslovWebSocket(String vnos) {
   var s = vnos.trim();
   if (s.isEmpty) return null;
+  if (s.startsWith('$shemaOblaka:')) return naslovOblaka(s.substring(shemaOblaka.length + 1));
   s = s.replaceFirst(RegExp(r'^(https?|wss?)://'), '');
   s = s.split('/').first;
   if (!s.contains(':')) s = '$s:${Config.vrataVodje}';

@@ -765,6 +765,17 @@ class Baza extends ChangeNotifier {
     return z is List ? [for (final x in z) besedilo(x)] : const [];
   }
 
+  /// Špil prek interneta: naslov baze (Firebase) in ključ izbrane zasedbe; null, če ga skripta ne pošlje.
+  ({String url, String kljuc})? get oblakSpila {
+    final o = _podatki['oblak'];
+    if (o is! Map) return null;
+    final url = besedilo(o['url']);
+    final k = o['kljuci'];
+    if (!url.startsWith('https://') || k is! Map || k.isEmpty) return null;
+    final kljuc = besedilo(k[zasedba] ?? k.values.first);
+    return kljuc.length < 32 ? null : (url: url, kljuc: kljuc);
+  }
+
   /// Zasedbe člana z imeni (za izbiro).
   List<Skupina> get mojeZasedbe => [
     for (final id in zasedbeClana) skupine.where((s) => s.id == id).firstOrNull ?? Skupina(id: id, ime: id),
