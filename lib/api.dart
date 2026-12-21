@@ -249,6 +249,10 @@ class Api {
 
   Future<void> dnevnik(List<Map<String, dynamic>> vrstice) => _post({'akcija': 'dnevnik', 'vrstice': vrstice});
 
+  /// Konec špila: skripta prenese odigrane pesmi vodje v Nastopi (list Playlist); vrne število prenesenih.
+  Future<int> prenesiPlaylist() async =>
+      ((await _post({'akcija': 'prenesiPlaylist'}))['preneseno'] as num?)?.toInt() ?? 0;
+
   /// Kolikokrat ponovimo klic, ko povezava pade (npr. "Connection reset by peer" na slabem WiFi-ju).
   static const poskusi = 3;
 

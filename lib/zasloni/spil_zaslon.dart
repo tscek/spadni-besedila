@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -56,8 +58,15 @@ Future<void> zacniPrivzetoVlogo(Spil spil, Baza baza) async {
 }
 
 /// Tap na gumb Špil: izklopi špil (naprava je sama) ali ga vklopi v izbrani vlogi.
-Future<void> preklopiSpil(Spil spil, Baza baza) async {
-  if (!spil.izklopljen) return spil.nastaviIzklopljen(true);
+Future<void> preklopiSpil(Spil spil, Baza baza, {Api? api}) async {
+  if (!spil.izklopljen) {
+    final vodja = spil.vloga == VlogaSpila.vodja;
+    if (vodja) PesemZaslon.zabeleziOdprte();
+    await spil.nastaviIzklopljen(true);
+    // Konec špila: odigrane pesmi gredo v AppSheet (Nastopi → Playlist).
+    if (vodja && api != null) unawaited(baza.koncajSpil(api));
+    return;
+  }
   await spil.nastaviIzklopljen(false);
   // iPad prek vodje: spet sledi vodji, s katerega je stran.
   if (Config.prekoVodje) return spil.sledi(Uri.parse('ws://${Uri.base.host}:${Uri.base.port}/ws'));
@@ -269,7 +278,7 @@ class SpilGumb extends StatelessWidget {
           child: InkResponse(
             key: const ValueKey('gumb-spil'),
             radius: 22,
-            onTap: () => preklopiSpil(spil, baza),
+            onTap: () => preklopiSpil(spil, baza, api: apiZaKlicaje(baza, prijava)),
             onLongPress: () => _meni(context),
             onSecondaryTap: () => _meni(context),
             child: Padding(
@@ -477,7 +486,7 @@ class SpilGumb extends StatelessWidget {
             subtitle: const Text('Isto naredi tap na gumb Špil'),
             onTap: () {
               zapri();
-              preklopiSpil(spil, baza);
+              preklopiSpil(spil, baza, api: apiZaKlicaje(baza, prijava));
             },
           ),
           // Vodje, ki jih naprava vidi (tudi prek interneta): ročna povezava, npr. po Nehaj slediti.

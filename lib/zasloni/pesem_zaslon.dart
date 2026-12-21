@@ -62,6 +62,9 @@ class PesemZaslon extends StatefulWidget {
   /// Vrednost [mapa] za iskanje po vseh mapah.
   static const vse = '*';
 
+  /// Konec špila: odprte pesmi gredo v dnevnik takoj (če so odprte dovolj dolgo), ne šele ob zaprtju.
+  static void zabeleziOdprte() => _PesemZaslonState._zabeleziOdprte();
+
   final Pesem pesem;
   final Baza baza;
   final Prijava prijava;
@@ -205,6 +208,19 @@ class _PesemZaslonState extends State<PesemZaslon> {
   /// Kdaj je bila pesem odprta (za dnevnik).
   final _odprto = DateTime.now();
 
+  /// Vloga na špilu, dokler je bila pesem odprta (po izklopu špila se zapiše še kot vodja).
+  VlogaSpila? _vloga;
+  bool _zabelezena = false;
+
+  /// Odprte pesmi (za zapis v dnevnik ob koncu špila).
+  static final _odprte = <_PesemZaslonState>{};
+
+  static void _zabeleziOdprte() {
+    for (final s in _odprte) {
+      s._zabelezi();
+    }
+  }
+
   /// Prikaz besedila ali PDF-ja: iz njega se prebere mesto dotika za klicaj.
   var _vsebinaKljuc = GlobalKey();
   RisanjeNaStrani? get _stran => switch (_vsebinaKljuc.currentState) {
@@ -245,6 +261,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
   @override
   void initState() {
     super.initState();
+    _odprte.add(this);
     _risanje.addListener(() {
       if (mounted) setState(() {});
     });
@@ -343,7 +360,13 @@ class _PesemZaslonState extends State<PesemZaslon> {
     Predvajanje.playback.obZaprtju(_pesem);
     if (Nastavitve.aplikacija.predvajajEfekte) Efekti.aplikacija.obMenjaviPesmi();
     _zabelezi();
+    _odprte.remove(this);
     super.dispose();
+  }
+
+  VlogaSpila? get _vlogaZaDnevnik {
+    final v = widget.spil?.vloga;
+    return v == null || v == VlogaSpila.nic ? _vloga : v;
   }
 
   /// Dnevnik: pesem, odprta toliko časa kot za oznako odigrane (Nastavitve, privzeto 2 min);
@@ -351,7 +374,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
   void _zabelezi() {
     final trajanje = DateTime.now().difference(_odprto).inSeconds;
     final minute = Nastavitve.aplikacija.minuteOdigrane;
-    if (minute == 0 || trajanje < minute * 60 || Config.prekoVodje) return;
+    if (_zabelezena || minute == 0 || trajanje < minute * 60 || Config.prekoVodje) return;
+    _zabelezena = true;
     final p = _pesem;
     widget.baza.zabelezi(apiZaKlicaje(widget.baza, widget.prijava), {
       'cas': _odprto.toUtc().toIso8601String(),
@@ -360,7 +384,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
       'trajanje': trajanje,
       'mapa': p.mapa,
       'setlista': widget.stanje?.setlista ?? '',
-      'vloga': switch (widget.spil?.vloga) {
+      'skupina': widget.baza.zasedba,
+      'vloga': switch (_vlogaZaDnevnik) {
         VlogaSpila.vodja => 'Vodja',
         VlogaSpila.sledilec => 'Sledilec',
         _ => 'Sama',
@@ -1453,6 +1478,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
 
   Widget _zaslon(BuildContext context) {
     final p = _pesem;
+    if (widget.spil?.vloga case final v? when v != VlogaSpila.nic) _vloga = v;
     final celZaslon = _celZaslon;
     if (!celZaslon) _vrsticeVidne = false;
     final vrh = AppBar(

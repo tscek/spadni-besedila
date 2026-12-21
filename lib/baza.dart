@@ -192,6 +192,21 @@ class Baza extends ChangeNotifier {
     }
   }
 
+  /// Konec špila (vodja izklopi Špil): dnevnik na strežnik, nato prenos odigranih v Playlist (AppSheet).
+  /// Brez interneta to naredi skripta sama naslednje jutro.
+  Future<int?> koncajSpil(Api api) async {
+    for (var i = 0; i < 5; i++) {
+      await posljiDnevnik(api);
+      if (dnevnik.isEmpty) break;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    try {
+      return await api.prenesiPlaylist();
+    } catch (_) {
+      return null;
+    }
+  }
+
   static int _stevec = 0;
 
   /// Kratek ID, ki ga določi naprava (klicaj, zapis dnevnika), da ga je mogoče izbrisati tudi brez interneta.
