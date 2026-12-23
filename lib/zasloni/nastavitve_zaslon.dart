@@ -18,6 +18,7 @@ import 'efekti_zaslon.dart';
 import 'deli_aplikacijo.dart';
 import 'pdf_risanje.dart';
 import 'midi_zaslon.dart';
+import 'glasba_nastavitve.dart';
 import 'mikser_nastavitve.dart';
 import 'tipkovnica_zaslon.dart';
 
@@ -512,8 +513,16 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
             ],
           ),
           _p(
-            'Mešalka XR18 OSC mixer fejderji AUX in-ear iDCA DCA mute mix on',
+            'Mešalka XR18 OSC mixer fejderji AUX in-ear iDCA DCA mute mix on glasba playlista crossfade predvajalnik',
             (c) => [
+              ListTile(
+                key: const ValueKey('nastavitve-glasba'),
+                leading: const Icon(Icons.queue_music),
+                title: const Text('Glasba med pavzami'),
+                subtitle: const Text('Playliste iz map, crossfade, izhod, mono (predvaja računalnik)'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const GlasbaNastavitveZaslon())),
+              ),
               ListTile(
                 key: const ValueKey('nastavitve-mikser'),
                 leading: const Icon(Icons.tune),

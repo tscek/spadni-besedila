@@ -170,12 +170,19 @@ class _TrakMesalke extends StatelessWidget {
       ime: m.ime(trak),
       barva: barva,
       glavni: glavni,
-      fejder: _Fejder(
-        kljuc: 'fejder-${trak.id}',
-        vrednost: f,
-        barva: barva,
-        onChanged: aktivno ? (v) => m.nastavi(naslov, v) : null,
-        privzeto: 0.75,
+      fejder: Stack(
+        children: [
+          Positioned.fill(
+            child: _Fejder(
+              kljuc: 'fejder-${trak.id}',
+              vrednost: f,
+              barva: barva,
+              onChanged: aktivno ? (v) => m.nastavi(naslov, v) : null,
+              privzeto: 0.75,
+            ),
+          ),
+          Positioned(right: 5, top: 14, bottom: 14, width: 5, child: _Merilnik(trak: trak.id)),
+        ],
       ),
       vrednost: aktivno ? dbBesedilo(dbIzFejderja(f)) : '—',
       gumbi: [
@@ -199,6 +206,36 @@ class _TrakMesalke extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Raven signala traku (zelena, rumena od −12 dB, rdeča od −3 dB).
+class _Merilnik extends StatelessWidget {
+  const _Merilnik({required this.trak});
+
+  final String trak;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: Mikser.aplikacija.meritve,
+    builder: (context, m, _) {
+      final v = m[trak] ?? 0;
+      final barva = v > 0.95 ? Colors.red : (v > 0.8 ? Colors.amber : Colors.green);
+      return DecoratedBox(
+        key: ValueKey('merilnik-$trak'),
+        decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(2)),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: FractionallySizedBox(
+            heightFactor: v,
+            widthFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: barva, borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Virtualni DCA: fejder premika vse trakove skupine za enako število dB (0 dB = brez dviga).

@@ -56,6 +56,8 @@ class SimXr implements PrenosOsc {
     }
   }
 
+  void posljiSurovo(Uint8List b) => scheduleMicrotask(() => _iz.add(b));
+
   void _odgovori(Osc o) => scheduleMicrotask(() => _iz.add(o.vBajte()));
 
   /// Sprememba na mešalki (npr. v Mixing Stationu): /xremote jo pošlje aplikaciji.
@@ -414,5 +416,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(rezultat, 'XR mute 1,2,3 off');
     expect(Mikser().razcleniXr(rezultat!).length, 3);
+  });
+
+  test('merilniki: /meters/1 samo z odprtim oknom, sledilcu prek vodje', () async {
+    final (vodja, sim) = await _povezan();
+    addTearDown(vodja.odklopi);
+    final sledilec = Mikser()..ustvari = (() => null);
+    vodja.vsem = (j) => sledilec.prevzemi(_json(j));
+    sledilec.vodji = (j) => vodja.odSledilca(_json(j));
+    expect(sim.prejeto.isBroadcast, isTrue);
+    sledilec.merilniki(true);
+    addTearDown(() => sledilec.merilniki(false));
+    // Paket /meters/1: blob z int32 številom vrednosti in int16 (dB × 256), little-endian.
+    final vrednosti = ByteData(4 + 40 * 2)..setInt32(0, 40, Endian.little);
+    for (var i = 0; i < 40; i++) {
+      vrednosti.setInt16(4 + i * 2, -60 * 256, Endian.little);
+    }
+    vrednosti.setInt16(4, -6 * 256, Endian.little); // kanal 1: −6 dB
+    final blob = vrednosti.buffer.asUint8List();
+    final b = BytesBuilder()
+      ..add(const Osc('/meters/1').vBajte().sublist(0, 12))
+      ..add(utf8.encode(',b'))
+      ..add([0, 0])
+      ..add((ByteData(4)..setInt32(0, blob.length)).buffer.asUint8List())
+      ..add(blob);
+    sim.posljiSurovo(b.toBytes());
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(vodja.meritve.value['ch01'], closeTo(0.9, 0.01));
+    expect(sledilec.meritve.value['ch01'], closeTo(0.9, 0.01));
+    expect(vodja.meritve.value['ch02'] ?? 0, 0);
   });
 }

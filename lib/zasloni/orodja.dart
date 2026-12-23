@@ -9,6 +9,7 @@ import '../midi/midi.dart';
 import '../nastavitve.dart';
 import '../runda.dart';
 import '../snemanje.dart';
+import 'glasba_vrstica.dart';
 import 'midi_zaslon.dart';
 import 'snemanje_zaslon.dart';
 
@@ -349,6 +350,8 @@ Future<void> oknoRunde(BuildContext context, Baza baza) => showDialog<void>(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [gumb(true), const SizedBox(width: 12), gumb(false)],
               ),
+              // Glasba med pavzami (predvaja računalnik, upravlja vsak).
+              const GlasbaVrstica(odmik: EdgeInsets.only(top: 12)),
               // Snemanje špila: kje se snema; administrator ga začne in konča (tudi z druge naprave).
               PloscaSnemanja(baza: baza),
               const SizedBox(height: 12),

@@ -192,6 +192,14 @@ class Nastavitve extends ChangeNotifier {
   static const _mikserSkupine = 'mikser_skupine';
   static const _mikserPrehod = 'mikser_prehod';
   static const _intercom = 'mikser_intercom';
+  static const _glasbaTu = 'glasba_tu';
+  static const _glasbaIzhod = 'glasba_izhod';
+  static const _glasbaMono = 'glasba_mono';
+  static const _glasbaIzenaci = 'glasba_izenaci';
+  static const _glasbaCrossfade = 'glasba_crossfade';
+  static const _glasbaPlayliste = 'glasba_playliste';
+  static const _glasbaZadnja = 'glasba_zadnja';
+  static const _glasbaGlasnost = 'glasba_glasnost';
   static const _izhodEfektov = 'izhod_efektov';
   static const _playbackMedFx = 'playback_med_fx';
   static const _poljaSeznama = 'polja_seznama';
@@ -344,6 +352,39 @@ class Nastavitve extends ChangeNotifier {
   /// Ukazi XR (ali makri) za moj intercom: ob vklopu se izvedejo, ob izklopu se vrednosti vrnejo.
   String intercomUkazi = '';
 
+  /// Ta naprava predvaja glasbo med pavzami (privzeto računalnik); druge jo upravljajo.
+  bool glasbaTu = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  /// Zvočni izhod za glasbo (npr. USB mešalke); prazno = privzeti.
+  String glasbaIzhod = '';
+
+  /// Levi in desni kanal združena (glasba gre v en kanal mešalke).
+  bool glasbaMono = true;
+
+  /// Samodejno izenačena glasnost pesmi.
+  bool glasbaIzenaci = true;
+
+  /// Privzeti crossfade v sekundah.
+  int glasbaCrossfade = 6;
+
+  /// Playliste (JSON), zadnja izbrana in običajna glasnost (0–1).
+  String glasbaPlayliste = '[]';
+  String glasbaZadnja = '';
+  double glasbaGlasnost = 0.8;
+
+  Future<void> nastaviGlasbaTu(bool v) => _nastavi(() => glasbaTu = v, (p) => p.setBool(_glasbaTu, v));
+  Future<void> nastaviGlasbaIzhod(String v) => _nastavi(() => glasbaIzhod = v, (p) => p.setString(_glasbaIzhod, v));
+  Future<void> nastaviGlasbaMono(bool v) => _nastavi(() => glasbaMono = v, (p) => p.setBool(_glasbaMono, v));
+  Future<void> nastaviGlasbaIzenaci(bool v) => _nastavi(() => glasbaIzenaci = v, (p) => p.setBool(_glasbaIzenaci, v));
+  Future<void> nastaviGlasbaCrossfade(int s) =>
+      _nastavi(() => glasbaCrossfade = s.clamp(0, 20), (p) => p.setInt(_glasbaCrossfade, s));
+  Future<void> nastaviGlasbaPlayliste(String json) =>
+      _nastavi(() => glasbaPlayliste = json, (p) => p.setString(_glasbaPlayliste, json));
+  Future<void> nastaviGlasbaZadnjo(String id) =>
+      _nastavi(() => glasbaZadnja = id, (p) => p.setString(_glasbaZadnja, id));
+  Future<void> nastaviGlasbaGlasnost(double g) =>
+      _nastavi(() => glasbaGlasnost = g.clamp(0.0, 1.0), (p) => p.setDouble(_glasbaGlasnost, g));
+
   Future<void> nastaviMikserPrehod(int ms) =>
       _nastavi(() => mikserPrehod = ms.clamp(0, 10000), (p) => p.setInt(_mikserPrehod, ms));
   Future<void> nastaviIntercomUkazi(String v) =>
@@ -479,6 +520,14 @@ class Nastavitve extends ChangeNotifier {
     mikserSamoAux = p.getBool(_mikserSamoAux) ?? d.mikserSamoAux;
     mikserPrehod = (p.getInt(_mikserPrehod) ?? d.mikserPrehod).clamp(0, 10000);
     intercomUkazi = p.getString(_intercom) ?? d.intercomUkazi;
+    glasbaTu = p.getBool(_glasbaTu) ?? d.glasbaTu;
+    glasbaIzhod = p.getString(_glasbaIzhod) ?? d.glasbaIzhod;
+    glasbaMono = p.getBool(_glasbaMono) ?? d.glasbaMono;
+    glasbaIzenaci = p.getBool(_glasbaIzenaci) ?? d.glasbaIzenaci;
+    glasbaCrossfade = (p.getInt(_glasbaCrossfade) ?? d.glasbaCrossfade).clamp(0, 20);
+    glasbaPlayliste = p.getString(_glasbaPlayliste) ?? d.glasbaPlayliste;
+    glasbaZadnja = p.getString(_glasbaZadnja) ?? d.glasbaZadnja;
+    glasbaGlasnost = (p.getDouble(_glasbaGlasnost) ?? d.glasbaGlasnost).clamp(0.0, 1.0);
     try {
       mikserSkupine = [
         for (final s in jsonDecode(p.getString(_mikserSkupine) ?? '[]') as List)

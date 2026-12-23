@@ -11,6 +11,7 @@ import '../odigrane.dart';
 import '../runda.dart';
 import '../snemanje.dart';
 import '../zvok_spila.dart';
+import '../glasba/glasba.dart';
 import '../mikser/mikser.dart';
 import 'oblak.dart';
 import 'preizkus.dart';
@@ -236,6 +237,7 @@ class Spil extends ChangeNotifier {
           _objaviOdigrane();
           ZvokSpila.aplikacija.objavi();
           Mikser.aplikacija.objavi();
+          Glasba.aplikacija.objavi();
         }
         sledilcev = n;
         povezani = List.unmodifiable(s.povezani);
@@ -272,6 +274,9 @@ class Spil extends ChangeNotifier {
       // Mešalka: vodja pošilja stanje vsem, sledilci mu pošiljajo spremembe.
       Mikser.aplikacija.vsem = (m) => _streznik?.poslji(jsonEncode(m));
       Mikser.aplikacija.objavi();
+      // Glasba: naprava, ki predvaja, pošilja stanje vsem.
+      Glasba.aplikacija.vsem = (m) => _streznik?.poslji(jsonEncode(m));
+      Glasba.aplikacija.objavi();
       // Klicaji: vsak nov ali izbrisan gre takoj vsem.
       _bazaVodje = baza;
       _zadnjiKlicaji = null;
@@ -563,6 +568,8 @@ class Spil extends ChangeNotifier {
         ZvokSpila.aplikacija.odSledilca(u);
       case 'mikser':
         Mikser.aplikacija.odSledilca(u);
+      case 'glasba':
+        Glasba.aplikacija.odSledilca(u);
       case 'nastavi' when u['seznam'] is List:
         final ze = <String>{};
         _nastaviNaslednje([
@@ -873,6 +880,8 @@ class Spil extends ChangeNotifier {
             _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'snemanje', 'admin': baza?.jeAdministrator ?? false, ...u});
         ZvokSpila.aplikacija.vodji = (u) => _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'zvok', ...u});
         Mikser.aplikacija.vodji = (u) => _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'mikser', ...u});
+        Glasba.aplikacija.vodji = (u) => _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'glasba', ...u});
+        Glasba.aplikacija.objavi();
         _predstaviSe();
         // Klicaj iz aplikacije gre tudi vodji (iPad ga vodji pošlje sam prek /api).
         if (!Config.prekoVodje) {
@@ -914,6 +923,10 @@ class Spil extends ChangeNotifier {
             Mikser.aplikacija.prevzemi(j);
           } else if (j['vrsta'] == 'mikserUkaz') {
             Mikser.aplikacija.ukazOdVodje(j);
+          } else if (j['vrsta'] == 'glasba') {
+            Glasba.aplikacija.prevzemi(j);
+          } else if (j['vrsta'] == 'glasbaUkaz') {
+            Glasba.aplikacija.ukazOdVodje(j);
           } else if (j['vrsta'] == 'klicaji' && j['klicaji'] is List) {
             baza?.prevzemiKlicaje(
               (j['klicaji'] as List).whereType<Map>().map((m) => m.cast<String, dynamic>()).toList(),
@@ -952,6 +965,7 @@ class Spil extends ChangeNotifier {
     baza?.obKlicaju = null;
     ZvokSpila.aplikacija.pozabi();
     Mikser.aplikacija.pozabi();
+    Glasba.aplikacija.pozabi();
     if (povezan) {
       povezan = false;
       prekinjeno = true;
@@ -981,6 +995,7 @@ class Spil extends ChangeNotifier {
     baza?.obKlicaju = null;
     ZvokSpila.aplikacija.pozabi();
     Mikser.aplikacija.pozabi();
+    Glasba.aplikacija.pozabi();
     _ponovnaPovezava?.cancel();
     _nadzorUtripa?.cancel();
     _rezerva?.cancel();
@@ -1018,6 +1033,10 @@ class Spil extends ChangeNotifier {
     _bazaVodje = null;
     ZvokSpila.aplikacija.pozabi();
     Mikser.aplikacija.pozabi();
+    // Konec špila: glasba utihne.
+    Glasba.aplikacija
+      ..koncajSpil()
+      ..pozabi();
     await _streznik?.ustavi();
     _streznik = null;
     vloga = VlogaSpila.nic;

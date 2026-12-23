@@ -15,11 +15,14 @@ import 'efekti.dart';
 import 'uvodi.dart';
 import 'zvok_spila.dart';
 import 'zasloni/intercom_okvir.dart';
+import 'zasloni/mikser_okno.dart' show MikserPrikaz;
 import 'zasloni/nadzorna_plosca.dart';
 import 'zasloni/ohranjevalnik.dart';
 import 'zasloni/pesem_zaslon.dart';
 import 'zasloni/prijava_zaslon.dart';
 import 'midi/midi.dart';
+import 'glasba/glasba.dart';
+import 'midi/ukazi.dart' show DejanjeMidi;
 import 'mikser/mikser.dart';
 import 'nastavitve.dart';
 import 'odigrane.dart';
@@ -75,6 +78,10 @@ Future<void> main(List<String> argumenti) async {
   Mikser.aplikacija.smeNeposredno = () =>
       !Config.prekoVodje && (spil.vloga != VlogaSpila.sledilec || Nastavitve.aplikacija.mikserTu);
   Midi.aplikacija.xr = (zapis, samodejno) {
+    if (zapis.toUpperCase().startsWith('GLASBA ')) {
+      Glasba.aplikacija.izvediZapis(zapis, samodejno: samodejno);
+      return;
+    }
     if (zapis.toUpperCase().startsWith('FX ')) {
       // Efekt FX iz makra: kot pritisk gumba na FX panelu (samodejno samo na vodji, da ne igra večkrat).
       if (samodejno && (Config.prekoVodje || spil.vloga == VlogaSpila.sledilec)) return;
@@ -91,6 +98,33 @@ Future<void> main(List<String> argumenti) async {
     ..intercomZapis = (() => baza.mojeNastavitve[Mikser.kljucIntercoma] ?? Nastavitve.aplikacija.intercomUkazi)
     ..razsiriXr = ((z) => [for (final u in baza.midi.razsiri(z)) ?u.ukaz.xr].join('; '));
   Midi.aplikacija.intercom = Mikser.aplikacija.intercom;
+  // Merilniki signala samo, ko je okno mešalke odprto.
+  MikserPrikaz.odprt.addListener(() => Mikser.aplikacija.merilniki(MikserPrikaz.odprt.value));
+  // Glasba med pavzami (predvaja računalnik).
+  Glasba.aplikacija.pripravi();
+  Midi.aplikacija.glasba = (d) =>
+      d == DejanjeMidi.glasbaNaslednja ? Glasba.aplikacija.naslednjaPesem() : Glasba.aplikacija.preklopi();
+  String? biloPlayback;
+  ZvokSpila.aplikacija.addListener(() {
+    final p = ZvokSpila.aplikacija.playback;
+    // Playback pesmi (npr. prvi ples): glasba utihne.
+    if (p != null && p != biloPlayback) Glasba.aplikacija.utisajZaPlayback();
+    biloPlayback = p;
+  });
+  var nastavitveGlasbe = '';
+  var playlisteGlasbe = Nastavitve.aplikacija.glasbaPlayliste;
+  Nastavitve.aplikacija.addListener(() {
+    final n = Nastavitve.aplikacija;
+    if (n.glasbaPlayliste != playlisteGlasbe) {
+      playlisteGlasbe = n.glasbaPlayliste;
+      Glasba.aplikacija.playlisteSpremenjene();
+    }
+    final z = '${n.glasbaIzhod}|${n.glasbaMono}|${n.glasbaIzenaci}';
+    if (z != nastavitveGlasbe) {
+      if (nastavitveGlasbe.isNotEmpty) Glasba.aplikacija.osveziNastavitve().ignore();
+      nastavitveGlasbe = z;
+    }
+  });
   // ŠPILEJ!!: intercomi se izklopijo, da noben mikrofon ne ostane brez ozvočenja.
   var bilaPavza = Runda.aplikacija.pavza;
   Runda.aplikacija.addListener(() {

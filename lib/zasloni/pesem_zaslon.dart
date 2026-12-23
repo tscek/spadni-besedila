@@ -1574,6 +1574,13 @@ class _PesemZaslonState extends State<PesemZaslon> {
               Positioned(left: 0, right: 0, bottom: 0, child: spodaj),
             ],
           ],
+          // Med playbackom te pesmi zelena črtica na dnu: koliko je še do konca.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(child: CrticaPlaybacka(pesem: widget.pesem.id)),
+          ),
           if (_youtube == widget.pesem.id && _pesem.youtubeId != null)
             Positioned(
               right: 8,
@@ -1720,4 +1727,69 @@ class BesediloPogled extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       ListView(padding: const EdgeInsets.all(16), children: vrstice(context, vsebina, velikost));
+}
+
+/// Zelena črtica napredka playbacka na dnu pesmi (levo začetek, desno konec), na vseh napravah špila.
+class CrticaPlaybacka extends StatefulWidget {
+  const CrticaPlaybacka({super.key, required this.pesem});
+
+  final String pesem;
+
+  @override
+  State<CrticaPlaybacka> createState() => _CrticaPlaybackaState();
+}
+
+class _CrticaPlaybackaState extends State<CrticaPlaybacka> {
+  Timer? _osvezi;
+
+  @override
+  void initState() {
+    super.initState();
+    ZvokSpila.aplikacija.addListener(_obZvoku);
+    _obZvoku();
+  }
+
+  bool get _igra => ZvokSpila.aplikacija.playback == widget.pesem;
+
+  void _obZvoku() {
+    if (_igra) {
+      _osvezi ??= Timer.periodic(const Duration(milliseconds: 250), (_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      _osvezi?.cancel();
+      _osvezi = null;
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    ZvokSpila.aplikacija.removeListener(_obZvoku);
+    _osvezi?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final z = ZvokSpila.aplikacija;
+    final t = z.trajanjePlaybacka;
+    if (!_igra || t <= Duration.zero) return const SizedBox.shrink();
+    final delez = (z.pozicijaPlaybacka.inMilliseconds / t.inMilliseconds).clamp(0.0, 1.0);
+    return SizedBox(
+      key: const ValueKey('crtica-playbacka'),
+      height: 5,
+      child: Stack(
+        children: [
+          Positioned.fill(child: ColoredBox(color: Colors.green.withValues(alpha: 0.15))),
+          FractionallySizedBox(
+            widthFactor: delez,
+            heightFactor: 1,
+            alignment: Alignment.centerLeft,
+            child: ColoredBox(color: Colors.green.withValues(alpha: 0.75)),
+          ),
+        ],
+      ),
+    );
+  }
 }

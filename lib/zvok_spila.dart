@@ -27,6 +27,7 @@ class ZvokSpila extends ChangeNotifier {
   String? _drugUvod;
   String? _drugPlayback;
   int _drugMs = 0;
+  int _drugDms = 0;
   DateTime _drugCas = DateTime.now();
 
   /// Efekti, ki igrajo na drugi napravi: gumb → [pozicija ms, trajanje ms, zanka 0/1], in njihova glasnost.
@@ -181,6 +182,12 @@ class ZvokSpila extends ChangeNotifier {
     return Duration(milliseconds: _drugMs) + DateTime.now().difference(_drugCas);
   }
 
+  /// Trajanje playbacka (lokalno ali od druge naprave); nič, če ni znano.
+  Duration get trajanjePlaybacka {
+    if (Predvajanje.playback.igra != null) return Predvajanje.playback.trajanjeZvoka;
+    return _drugPlayback == null ? Duration.zero : Duration(milliseconds: _drugDms);
+  }
+
   /// Poslušanje lokalnih predvajalnikov (enkrat, iz main; v testih znova po zamenjavi predvajalnikov).
   void povezi() {
     if (_povezano) return;
@@ -213,6 +220,7 @@ class ZvokSpila extends ChangeNotifier {
     'uvod': Predvajanje.uvodi.igra,
     'playback': Predvajanje.playback.igra,
     'ms': Predvajanje.playback.pozicija.value.inMilliseconds,
+    'dms': Predvajanje.playback.trajanjeZvoka.inMilliseconds,
     if (Nastavitve.aplikacija.predvajajEfekte) ...{'fx': _lastniFx(), 'fxG': Efekti.aplikacija.glasnost},
   };
 
@@ -263,6 +271,7 @@ class ZvokSpila extends ChangeNotifier {
           : _drugPlayback == null
           ? 0
           : _drugMs + DateTime.now().difference(_drugCas).inMilliseconds,
+      'dms': tuPlayback ? lastno['dms'] : _drugDms,
       'fx': lastno['fx'] ?? _drugFxZdaj(),
       'fxG': lastno['fxG'] ?? _drugGlasnost,
     });
@@ -320,6 +329,7 @@ class ZvokSpila extends ChangeNotifier {
         _drugUvod = u['uvod']?.toString();
         _drugPlayback = u['playback']?.toString();
         _drugMs = (u['ms'] as num?)?.toInt() ?? 0;
+        _drugDms = (u['dms'] as num?)?.toInt() ?? 0;
         _drugCas = DateTime.now();
         if (u.containsKey('fx')) _sprejmiFx(u['fx'], u['fxG']);
         notifyListeners();
@@ -344,6 +354,7 @@ class ZvokSpila extends ChangeNotifier {
     _drugUvod = uvod == Predvajanje.uvodi.igra ? null : uvod;
     _drugPlayback = playback == Predvajanje.playback.igra ? null : playback;
     _drugMs = (j['ms'] as num?)?.toInt() ?? 0;
+    _drugDms = (j['dms'] as num?)?.toInt() ?? 0;
     _drugCas = DateTime.now();
     if (!Nastavitve.aplikacija.predvajajEfekte) _sprejmiFx(j['fx'], j['fxG']);
     notifyListeners();

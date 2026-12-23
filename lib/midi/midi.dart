@@ -413,6 +413,10 @@ class Midi extends ChangeNotifier {
       intercom!();
       return true;
     }
+    if ((d == DejanjeMidi.glasbaPreklopi || d == DejanjeMidi.glasbaNaslednja) && glasba != null) {
+      glasba!(d);
+      return true;
+    }
     for (final p in _prejemniki.reversed.toList()) {
       if (p(d)) return true;
     }
@@ -435,6 +439,9 @@ class Midi extends ChangeNotifier {
 
   /// Intercom vklop/izklop (nožno stikalo, tipka, gesta); nastavi main.
   void Function()? intercom;
+
+  /// Glasba ▶/❚❚ in naslednja pesem; nastavi main.
+  void Function(DejanjeMidi)? glasba;
 
   Future<int> poslji(List<PoslaniUkaz> ukazi, {KnjiznicaMidi? knjiznica, bool samodejno = false}) async {
     // Ukazi za mešalko gredo prek OSC (tudi brez MIDI); iPad jih pošlje vodji skupaj z MIDI.

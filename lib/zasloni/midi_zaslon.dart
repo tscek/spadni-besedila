@@ -11,6 +11,7 @@ import '../models.dart' show hexBarva;
 import '../prijava.dart';
 import 'drsnik.dart' show ukazDrsnika;
 import 'nastavitve_zaslon.dart' show IzbiraBarve;
+import 'sestavi_glasbo.dart';
 import 'sestavi_xr.dart';
 import 'urejanje_pesmi.dart';
 
@@ -1196,6 +1197,17 @@ class _IzbiraMidiState extends State<_IzbiraMidi> {
                 onTap: () async {
                   final navigator = Navigator.of(context);
                   final zapis = await sestaviXr(context);
+                  if (zapis != null) navigator.pop(zapis);
+                },
+              ),
+              ListTile(
+                key: const ValueKey('izbira-glasba'),
+                leading: const Icon(Icons.queue_music),
+                title: const Text('Glasba'),
+                subtitle: const Text('Predvajaj, pavza, glasnost postopno, playlista'),
+                onTap: () async {
+                  final navigator = Navigator.of(context);
+                  final zapis = await sestaviGlasbo(context);
                   if (zapis != null) navigator.pop(zapis);
                 },
               ),

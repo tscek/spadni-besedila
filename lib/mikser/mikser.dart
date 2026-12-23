@@ -159,6 +159,81 @@ class Mikser extends ChangeNotifier {
   /// Trenutni dvig vsakega iDCA (po številki od 1) v dB.
   final Map<int, double> idca = {};
 
+  // ---------- Merilniki ----------
+
+  /// Raven signala po trakovih (0–1), samo ko je okno mešalke kje odprto.
+  final meritve = ValueNotifier<Map<String, double>>(const {});
+
+  bool _meriTu = false;
+  DateTime? _meriDrugiDo;
+  Timer? _meriUtrip;
+  DateTime _zadnjaObjavaMeritev = DateTime(0);
+
+  bool get _merilnikiPotrebni => _meriTu || (_meriDrugiDo != null && DateTime.now().isBefore(_meriDrugiDo!));
+
+  /// Okno mešalke na tej napravi odprto ali zaprto.
+  void merilniki(bool odprto) {
+    _meriTu = odprto;
+    _meriUtrip?.cancel();
+    _meriUtrip = null;
+    if (!odprto) {
+      if (!_merilnikiPotrebni) meritve.value = const {};
+      return;
+    }
+    void zahtevaj() {
+      if (neposredno) {
+        _narociMeritve();
+      } else {
+        vodji?.call({'akcija': 'meri'});
+      }
+    }
+
+    zahtevaj();
+    _meriUtrip = Timer.periodic(const Duration(seconds: 4), (_) => zahtevaj());
+  }
+
+  /// /meters/1: mešalka 10 s pošilja ravni vseh vhodov in izhodov.
+  void _narociMeritve() {
+    if (_merilnikiPotrebni) _poslji(const Osc('/meters', ['/meters/1']));
+  }
+
+  /// Indeksi v /meters/1 (X Air): 0–15 kanali, 16–17 AUX vhod, 18–25 FX povratki, 26–31 AUX, 36–37 LR.
+  static final Map<int, String> _indeksMerilnika = {
+    for (var i = 0; i < 16; i++) i: Trak.vsi[i].id,
+    16: 'aux',
+    17: 'aux',
+    for (var i = 0; i < 8; i++) 18 + i: 'fx${i ~/ 2 + 1}',
+    for (var i = 0; i < 6; i++) 26 + i: 'bus${i + 1}',
+    36: 'lr',
+    37: 'lr',
+  };
+
+  void _prejmiMeritve(Uint8List b) {
+    if (b.length < 4) return;
+    final d = ByteData.sublistView(b);
+    final n = d.getInt32(0, Endian.little);
+    final out = <String, double>{};
+    for (var i = 0; i < n && 4 + i * 2 + 1 < b.length; i++) {
+      final id = _indeksMerilnika[i];
+      if (id == null) continue;
+      final db = d.getInt16(4 + i * 2, Endian.little) / 256;
+      final v = ((db + 60) / 60).clamp(0.0, 1.0);
+      if (v > (out[id] ?? 0)) out[id] = v;
+    }
+    meritve.value = out;
+    // Sledilcem z odprtim oknom največ 10-krat na sekundo.
+    if (_meriDrugiDo != null && DateTime.now().isBefore(_meriDrugiDo!)) {
+      final zdaj = DateTime.now();
+      if (zdaj.difference(_zadnjaObjavaMeritev) >= const Duration(milliseconds: 100)) {
+        _zadnjaObjavaMeritev = zdaj;
+        vsem?.call({
+          'vrsta': 'mikser',
+          'm': {for (final e in out.entries) e.key: (e.value * 100).round()},
+        });
+      }
+    }
+  }
+
   // ---------- Povezava ----------
 
   /// Poveže ali odklopi mešalko glede na nastavitve (naslov IP) in vlogo na špilu.
@@ -211,6 +286,7 @@ class Mikser extends ChangeNotifier {
 
   Future<void> odklopi() async {
     _ustaviPrehode();
+    meritve.value = const {};
     _utrip?.cancel();
     _utrip = null;
     for (final t in _potrditve.values) {
@@ -238,6 +314,7 @@ class Mikser extends ChangeNotifier {
   /// /xremote: mešalka 10 s pošilja vse spremembe (tudi iz Mixing Stationa); /xinfo preveri, ali odgovarja.
   void _utripni() {
     _poslji(const Osc('/xremote'));
+    _narociMeritve();
     _poslji(const Osc('/xinfo'));
     final z = _zadnjic;
     if (povezan && (z == null || DateTime.now().difference(z) > const Duration(seconds: 10))) {
@@ -273,6 +350,14 @@ class Mikser extends ChangeNotifier {
     var spremembe = false;
     for (final o in Osc.izBajtov(b)) {
       _zadnjic = DateTime.now();
+      if (o.naslov == '/meters/1') {
+        if (o.vrednost case final Uint8List m) _prejmiMeritve(m);
+        if (!povezan) {
+          povezan = true;
+          spremembe = true;
+        }
+        continue;
+      }
       if (!povezan) {
         povezan = true;
         napaka = null;
@@ -712,6 +797,11 @@ class Mikser extends ChangeNotifier {
   /// Sledilec: stanje od vodje.
   void prevzemi(Map<String, dynamic> j) {
     if (neposredno) return;
+    if (j['m'] case final Map m) {
+      // Samo merilniki: brez osveževanja celega okna.
+      if (_meriTu) meritve.value = {for (final e in m.entries) e.key.toString(): ((e.value as num) / 100).toDouble()};
+      return;
+    }
     if (j['vse'] == true) {
       stanje.clear();
       odVodje = j['neposredno'] == true || (j['n'] as Map?)?.isNotEmpty == true;
@@ -740,6 +830,13 @@ class Mikser extends ChangeNotifier {
   /// Vodja: ukaz sledilca.
   void odSledilca(Map<String, dynamic> u) {
     switch (u['akcija']) {
+      case 'meri':
+        _meriDrugiDo = DateTime.now().add(const Duration(seconds: 9));
+        if (neposredno) {
+          _narociMeritve();
+        } else {
+          vsem?.call({'vrsta': 'mikserUkaz', ...u});
+        }
       case 'nastavi' when u['n'] is Map:
         for (final e in (u['n'] as Map).entries) {
           if (e.value case final Object v) {
@@ -804,6 +901,7 @@ class Mikser extends ChangeNotifier {
   @override
   void dispose() {
     _objava?.cancel();
+    _meriUtrip?.cancel();
     for (final t in _potrditve.values) {
       t.cancel();
     }

@@ -92,6 +92,7 @@ class Osc {
             argumenti.add(niz());
           case 'b':
             final n = d.getInt32(i);
+            argumenti.add(Uint8List.sublistView(bajti, i + 4, i + 4 + n));
             i += 4 + (n + 3) ~/ 4 * 4;
           default:
             return [Osc(naslov, argumenti)];

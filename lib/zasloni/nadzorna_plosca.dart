@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../baza.dart';
+import '../glasba/glasba.dart';
 import '../filtri.dart' show sekundeTrajanja;
 import '../midi/midi.dart';
 import '../models.dart';
@@ -12,6 +13,7 @@ import '../odigrane.dart';
 import '../runda.dart';
 import '../snemanje.dart';
 import '../spil/spil.dart';
+import 'glasba_vrstica.dart';
 import 'iskalnik_pesmi.dart';
 import 'naslednje.dart' show menjaHarmoniko, UtripajocaVrstica, pokaziNaslednje, vCakalnoVrsto;
 import 'ohranjevalnik.dart' show nastopZaOhranjevalnik;
@@ -303,6 +305,7 @@ class _Deli {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         vrh(),
+        glasba(),
         _razmik,
         zdajIgramo(),
         _razmik,
@@ -336,6 +339,7 @@ class _Deli {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       vrh(),
+      glasba(),
       _razmik,
       Expanded(
         flex: 5,
@@ -384,6 +388,20 @@ class _Deli {
         ],
       ),
     ],
+  );
+
+  /// Glasba med pavzami (samo, ko je na voljo).
+  Widget glasba() => ListenableBuilder(
+    listenable: Glasba.aplikacija,
+    builder: (context, _) => !Glasba.aplikacija.vidno
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: kartica(
+              odmik: const EdgeInsets.fromLTRB(16, 6, 8, 2),
+              child: const GlasbaVrstica(barva: Colors.white),
+            ),
+          ),
   );
 
   static Widget kartica({required Widget child, String? naslov, EdgeInsets? odmik}) => Container(

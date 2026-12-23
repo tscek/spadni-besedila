@@ -99,7 +99,9 @@ class MidiUkaz {
   /// Berljiv opis za zaslon; [imeKanala] doda ime naprave na kanalu.
   String opis([String imeKanala = '']) {
     if (xr case final x?) {
-      return x.toUpperCase().startsWith('FX ') ? 'Efekt FX · ${x.substring(3).trim()}' : 'Mešalka · $x';
+      final v = x.toUpperCase();
+      if (v.startsWith('GLASBA ')) return 'Glasba · ${x.substring(7).trim()}';
+      return v.startsWith('FX ') ? 'Efekt FX · ${x.substring(3).trim()}' : 'Mešalka · $x';
     }
     final k = imeKanala.isEmpty ? 'kanal $kanal' : 'kanal $kanal ($imeKanala)';
     return switch (vrsta) {
@@ -230,6 +232,7 @@ MidiUkaz? razcleniUkaz(String t) {
   final s = t.trim();
   // Ukazi za mešalko (»XR …«) in efekti FX (»FX ime gumba«) ne gredo na MIDI.
   if (s.length > 3 && const ['XR ', 'FX '].contains(s.substring(0, 3).toUpperCase())) return MidiUkaz.xr(s);
+  if (s.length > 7 && s.substring(0, 7).toUpperCase() == 'GLASBA ') return MidiUkaz.xr(s);
   if (s.startsWith('3|')) {
     final d = s.split('|');
     if (d.length < 4) return null;
@@ -433,7 +436,9 @@ enum DejanjeMidi {
   fx7('FX gumb 7', 0, 7),
   fx8('FX gumb 8', 0, 8),
   fxUstavi('FX: ustavi vse'),
-  intercom('Intercom vklop/izklop');
+  intercom('Intercom vklop/izklop'),
+  glasbaPreklopi('Glasba ▶/❚❚'),
+  glasbaNaslednja('Glasba: naslednja pesem');
 
   const DejanjeMidi(this.oznaka, [this.gumb = 0, this.fx = 0]);
   final String oznaka;

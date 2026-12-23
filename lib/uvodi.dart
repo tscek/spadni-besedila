@@ -205,6 +205,9 @@ class Predvajanje extends ChangeNotifier {
 
   /// Trenutni čas predvajanja (za sledenje vrstici).
   final pozicija = ValueNotifier<Duration>(Duration.zero);
+
+  /// Trajanje posnetka, ki igra (za črtico napredka); nič, če ni znano.
+  Duration trajanjeZvoka = Duration.zero;
   int _zahteva = 0;
 
   /// Ob odprtju pesmi (samo uvod).
@@ -264,7 +267,7 @@ class Predvajanje extends ChangeNotifier {
     zahteva ??= ++_zahteva;
     final pl = _pl;
     final izhod = Nastavitve.aplikacija.izhod(vrsta);
-    await pl.odpri(bajti, mime);
+    trajanjeZvoka = await pl.odpri(bajti, mime) ?? Duration.zero;
     if (zahteva != _zahteva) return;
     if (izhod.isNotEmpty) await pl.nastaviIzhod(izhod);
     _konec = 1;
