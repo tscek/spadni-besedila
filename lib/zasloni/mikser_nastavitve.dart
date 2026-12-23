@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart';
+import '../baza.dart';
 import '../mikser/idca.dart';
 import '../mikser/mikser.dart';
 import '../nastavitve.dart';
+import 'midi_zaslon.dart' show izberiMidi;
+import 'sestavi_xr.dart';
 
 /// Nastavitve → Mešalka XR18: naslov IP (na vodji), moj AUX, trakovi v oknu, virtualni DCA-ji in ukazi XR.
 class MikserNastavitveZaslon extends StatefulWidget {
-  const MikserNastavitveZaslon({super.key});
+  const MikserNastavitveZaslon({super.key, this.baza, this.api});
+
+  /// Za osebni intercom člana (brez baze velja nastavitev naprave).
+  final Baza? baza;
+  final Api? api;
 
   @override
   State<MikserNastavitveZaslon> createState() => _MikserNastavitveZaslonState();
@@ -14,12 +22,10 @@ class MikserNastavitveZaslon extends StatefulWidget {
 
 class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
   late final _ip = TextEditingController(text: Nastavitve.aplikacija.mikserIp);
-  late final _intercom = TextEditingController(text: Nastavitve.aplikacija.intercomUkazi);
 
   @override
   void dispose() {
     _ip.dispose();
-    _intercom.dispose();
     super.dispose();
   }
 
@@ -109,6 +115,17 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
     await n.nastaviMikserSkupine([...n.mikserSkupine]..removeAt(i));
     Mikser.aplikacija.idca.remove(i + 1);
     Mikser.aplikacija.objavi();
+  }
+
+  /// Intercom je osebna nastavitev člana (velja na vseh njegovih napravah).
+  Future<void> _intercom(String z) async {
+    final b = widget.baza;
+    if (b != null) {
+      await b.shraniMojoNastavitev(widget.api, Mikser.kljucIntercoma, z);
+    } else {
+      await Nastavitve.aplikacija.nastaviIntercomUkazi(z);
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -213,19 +230,28 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
             ListTile(
               title: const Text('Moj intercom'),
               subtitle: const Text(
-                'Ukazi XR ali ime makra, ki se izvedejo ob vklopu (nožno stikalo, tipka ali pridržanje s tremi prsti). '
-                'Ob izklopu se vse vrne na prejšnje vrednosti, ob ŠPILEJ!! pa se intercom izklopi sam. '
-                'Npr. XR mix 1 off; XR gain 1 +=5; XR send 3 aux1 -=10',
+                'Makro, ki se izvede ob vklopu (nožno stikalo, tipka ali gesta, nastavljiva v Nastavitve → Geste). '
+                'Ob izklopu se vse vrne na prejšnje vrednosti, ob ŠPILEJ!! pa se intercom izklopi sam. ',
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                key: const ValueKey('mikser-intercom'),
-                controller: _intercom,
-                decoration: const InputDecoration(labelText: 'Ukazi ob vklopu intercoma', hintText: 'XR mix 1 off; …'),
-                onChanged: n.nastaviIntercomUkazi,
+            ListTile(
+              key: const ValueKey('mikser-intercom'),
+              leading: const Icon(Icons.record_voice_over),
+              title: Text(m.intercomZapis().isEmpty ? 'Ni nastavljeno' : m.intercomZapis()),
+              subtitle: const Text('Makro ali ukaz; makre urejaš v MIDI → Makri, skupaj z MIDI in FX'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (m.intercomZapis().isNotEmpty)
+                    IconButton(tooltip: 'Počisti', icon: const Icon(Icons.close), onPressed: () => _intercom('')),
+                  const Icon(Icons.chevron_right),
+                ],
               ),
+              onTap: () async {
+                final b = widget.baza;
+                final z = b == null ? await sestaviXr(context) : await izberiMidi(context, b.midi);
+                if (z != null) await _intercom(z);
+              },
             ),
             const SizedBox(height: 8),
             const Divider(),

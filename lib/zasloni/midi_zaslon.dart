@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../baza.dart';
+import '../efekti.dart';
 import '../midi/midi.dart';
 import '../midi/prenos.dart';
 import '../midi/takt.dart';
@@ -10,6 +11,7 @@ import '../models.dart' show hexBarva;
 import '../prijava.dart';
 import 'drsnik.dart' show ukazDrsnika;
 import 'nastavitve_zaslon.dart' show IzbiraBarve;
+import 'sestavi_xr.dart';
 import 'urejanje_pesmi.dart';
 
 /// Barva gumba MIDI po imenu iz baze (prazno: privzeta).
@@ -1074,6 +1076,13 @@ class _MakroZaslonState extends State<_MakroZaslon> {
               contentPadding: EdgeInsets.zero,
               title: Text(_koraki[i]),
               subtitle: Text(_opisKoraka(k, _koraki[i])),
+              // Ukaz za mešalko se ureja v istem oknu, kot je bil sestavljen.
+              onTap: _koraki[i].toUpperCase().startsWith('XR ')
+                  ? () async {
+                      final z = await sestaviXr(context, zacetni: _koraki[i]);
+                      if (z != null) setState(() => _koraki[i] = z);
+                    }
+                  : null,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1107,6 +1116,34 @@ String _opisKoraka(KnjiznicaMidi k, String korak) {
   final u = k.ukaz(korak) ?? razcleniUkaz(korak);
   if (u == null) return 'neznan ukaz';
   return u.opis(k.imeKanala(u.kanal));
+}
+
+/// Izbira gumba FX po imenu.
+Future<String?> _izberiFx(BuildContext context) {
+  final gumbi = [
+    for (final g in Efekti.aplikacija.postavitev().gumbi)
+      if (g.ime.trim().isNotEmpty) g,
+  ];
+  return showDialog<String>(
+    context: context,
+    builder: (c) => SimpleDialog(
+      title: const Text('Efekt FX'),
+      children: [
+        if (gumbi.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Na FX panelu ni gumbov z imenom.')),
+        for (final g in gumbi)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(c, g.ime.trim()),
+            child: Row(
+              children: [
+                Icon(Icons.circle, size: 14, color: Color(g.barva)),
+                const SizedBox(width: 8),
+                Text(g.ime.trim()),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Izbira ukaza ali makra po imenu; vpišeš lahko tudi neposreden ukaz (npr. CC 9 12 127).
@@ -1150,6 +1187,30 @@ class _IzbiraMidiState extends State<_IzbiraMidi> {
                 hintText: 'Išči ali vpiši npr. CC 9 12 127',
               ),
             ),
+            if (neposreden == null) ...[
+              ListTile(
+                key: const ValueKey('izbira-xr'),
+                leading: const Icon(Icons.tune),
+                title: const Text('Ukaz za mešalko XR18'),
+                subtitle: const Text('Mute, mix on, fejder, pošiljanje, gain, iDCA'),
+                onTap: () async {
+                  final navigator = Navigator.of(context);
+                  final zapis = await sestaviXr(context);
+                  if (zapis != null) navigator.pop(zapis);
+                },
+              ),
+              ListTile(
+                key: const ValueKey('izbira-fx'),
+                leading: const Icon(Icons.graphic_eq),
+                title: const Text('Efekt FX'),
+                subtitle: const Text('Kot pritisk gumba na FX panelu'),
+                onTap: () async {
+                  final navigator = Navigator.of(context);
+                  final ime = await _izberiFx(context);
+                  if (ime != null) navigator.pop('FX $ime');
+                },
+              ),
+            ],
             if (neposreden != null)
               ListTile(
                 leading: PikaKanala(kanal: neposreden.kanal, knjiznica: k),

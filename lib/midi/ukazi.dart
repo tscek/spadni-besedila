@@ -98,7 +98,9 @@ class MidiUkaz {
 
   /// Berljiv opis za zaslon; [imeKanala] doda ime naprave na kanalu.
   String opis([String imeKanala = '']) {
-    if (xr case final x?) return 'Mešalka · $x';
+    if (xr case final x?) {
+      return x.toUpperCase().startsWith('FX ') ? 'Efekt FX · ${x.substring(3).trim()}' : 'Mešalka · $x';
+    }
     final k = imeKanala.isEmpty ? 'kanal $kanal' : 'kanal $kanal ($imeKanala)';
     return switch (vrsta) {
       VrstaUkaza.pc => 'PC · $k · program $stevilka',
@@ -226,7 +228,8 @@ List<String> razdeliZapis(String s) => [
 /// Vrne null, če zapis ni ukaz (torej je ime ukaza ali makra).
 MidiUkaz? razcleniUkaz(String t) {
   final s = t.trim();
-  if (s.length > 3 && s.substring(0, 3).toUpperCase() == 'XR ') return MidiUkaz.xr(s);
+  // Ukazi za mešalko (»XR …«) in efekti FX (»FX ime gumba«) ne gredo na MIDI.
+  if (s.length > 3 && const ['XR ', 'FX '].contains(s.substring(0, 3).toUpperCase())) return MidiUkaz.xr(s);
   if (s.startsWith('3|')) {
     final d = s.split('|');
     if (d.length < 4) return null;

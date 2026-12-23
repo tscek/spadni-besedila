@@ -15,6 +15,7 @@ import 'package:spadni_besedila/mikser/prenos.dart';
 import 'package:spadni_besedila/nastavitve.dart';
 import 'package:spadni_besedila/zasloni/intercom_okvir.dart';
 import 'package:spadni_besedila/zasloni/mikser_okno.dart';
+import 'package:spadni_besedila/zasloni/sestavi_xr.dart';
 
 /// Simulator mešalke XR18: odgovarja na vprašanja (naslov brez argumenta), si zapomni nastavljeno.
 class SimXr implements PrenosOsc {
@@ -376,5 +377,42 @@ void main() {
     });
     await tester.pump();
     expect(find.text('Intercom: Tomaž'), findsOneWidget);
+  });
+
+  test('efekt FX v makru ni MIDI', () {
+    final u = razcleniUkaz('FX Aplavz')!;
+    expect(u.xr, 'FX Aplavz');
+    expect(u.opis(), 'Efekt FX · Aplavz');
+  });
+
+  testWidgets('urejevalnik ukaza za mešalko: vrsta, kanali, vrednost, čas prehoda', (tester) async {
+    String? rezultat;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) => TextButton(
+            onPressed: () async => rezultat = await sestaviXr(c, zacetni: 'XR fader 1,3 -=6 2s'),
+            child: const Text('odpri'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('odpri'));
+    await tester.pumpAndSettle();
+    // Prebere obstoječ zapis.
+    expect(find.text('XR fader 1,3 -=6 2s'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('xr-trak-ch02')));
+    await tester.pump();
+    expect(find.text('XR fader 1,2,3 -=6 2s'), findsOneWidget);
+    // Mute: brez časa prehoda.
+    await tester.tap(find.byKey(const ValueKey('xr-vrsta')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mute').last);
+    await tester.pumpAndSettle();
+    expect(find.text('XR mute 1,2,3 off'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('xr-dodaj')));
+    await tester.pumpAndSettle();
+    expect(rezultat, 'XR mute 1,2,3 off');
+    expect(Mikser().razcleniXr(rezultat!).length, 3);
   });
 }

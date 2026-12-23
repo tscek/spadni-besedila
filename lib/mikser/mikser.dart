@@ -593,6 +593,11 @@ class Mikser extends ChangeNotifier {
   /// Ime člana na tej napravi; nastavi main.
   String Function() mojeIme = () => '';
 
+  /// Ukazi ali makro mojega intercoma (osebna nastavitev člana); nastavi main.
+  String Function() intercomZapis = () => Nastavitve.aplikacija.intercomUkazi;
+
+  static const kljucIntercoma = 'intercom';
+
   /// Razširi makre v ukaze XR; nastavi main.
   String Function(String) razsiriXr = (z) => z;
 
@@ -606,7 +611,7 @@ class Mikser extends ChangeNotifier {
   /// Vklopi ali izklopi moj intercom (nožno stikalo, tipka, gesta).
   void intercom() {
     final on = !mojIntercom;
-    final z = razsiriXr(Nastavitve.aplikacija.intercomUkazi);
+    final z = razsiriXr(intercomZapis());
     if (neposredno) {
       _intercom(_ime, z, on);
     } else {

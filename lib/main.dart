@@ -74,9 +74,21 @@ Future<void> main(List<String> argumenti) async {
   // Mešalka XR18: upravlja jo vodja (ali naprava z »Mešalka iz te naprave«), drugi prek vodje.
   Mikser.aplikacija.smeNeposredno = () =>
       !Config.prekoVodje && (spil.vloga != VlogaSpila.sledilec || Nastavitve.aplikacija.mikserTu);
-  Midi.aplikacija.xr = (zapis, samodejno) => Mikser.aplikacija.izvediZapis(zapis, samodejno: samodejno);
+  Midi.aplikacija.xr = (zapis, samodejno) {
+    if (zapis.toUpperCase().startsWith('FX ')) {
+      // Efekt FX iz makra: kot pritisk gumba na FX panelu (samodejno samo na vodji, da ne igra večkrat).
+      if (samodejno && (Config.prekoVodje || spil.vloga == VlogaSpila.sledilec)) return;
+      final ime = zapis.substring(3).trim().toLowerCase();
+      final g = Efekti.aplikacija.postavitev().gumbi.where((g) => g.ime.trim().toLowerCase() == ime).firstOrNull;
+      if (g != null) Efekti.aplikacija.klik(g.id).ignore();
+      return;
+    }
+    Mikser.aplikacija.izvediZapis(zapis, samodejno: samodejno);
+  };
   Mikser.aplikacija
     ..mojeIme = (() => baza.imeClana)
+    // Intercom je nastavitev člana (velja na vseh njegovih napravah).
+    ..intercomZapis = (() => baza.mojeNastavitve[Mikser.kljucIntercoma] ?? Nastavitve.aplikacija.intercomUkazi)
     ..razsiriXr = ((z) => [for (final u in baza.midi.razsiri(z)) ?u.ukaz.xr].join('; '));
   Midi.aplikacija.intercom = Mikser.aplikacija.intercom;
   // ŠPILEJ!!: intercomi se izklopijo, da noben mikrofon ne ostane brez ozvočenja.

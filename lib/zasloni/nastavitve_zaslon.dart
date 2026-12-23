@@ -520,7 +520,15 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                 title: const Text('Mešalka XR18'),
                 subtitle: const Text('Naslov IP (na vodji), moj AUX, trakovi v oknu, virtualni DCA-ji'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const MikserNastavitveZaslon())),
+                onTap: () => Navigator.push(
+                  c,
+                  MaterialPageRoute<void>(
+                    builder: (_) => MikserNastavitveZaslon(
+                      baza: baza,
+                      api: widget.prijava?.prijavljen == true ? Api(widget.prijava!.zeton) : null,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
