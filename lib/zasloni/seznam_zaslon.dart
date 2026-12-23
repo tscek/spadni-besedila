@@ -373,17 +373,8 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
           IkonaNeposlanih(baza: baza, prijava: widget.prijava),
           const CelozaslonskoGumb(),
           if (_vMapi) _razvrscanje(),
-          RundaGumb(baza: baza),
-          // FX (efekti in XY pad) je na dosegu tudi v seznamu (če ni skrit v nastavitvah orodne vrstice).
-          ListenableBuilder(
-            listenable: Nastavitve.aplikacija,
-            builder: (context, _) =>
-                (baza.fx.gumbi.isNotEmpty || (baza.fx.xy?.nastavljen ?? false) || baza.jeAdministrator) &&
-                    Nastavitve.aplikacija.mesto(Orodje.xyPad) != Mesto.skrito
-                ? const FxGumb()
-                : const SizedBox.shrink(),
-          ),
-          SpilGumb(spil: widget.spil, baza: baza, prijava: widget.prijava),
+          // Ista orodja kot zgoraj pri pesmi (po nastavitvah orodne vrstice), razen tistih, ki so samo za pesem.
+          OrodjaSeznama(baza: baza, spil: widget.spil, prijava: widget.prijava),
           IconButton(
             tooltip: 'Setliste',
             icon: const Icon(Icons.queue_music),
@@ -432,9 +423,6 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
                   ),
                 );
               }
-              if (v == 'midi') {
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MidiNastavitveZaslon(baza: baza)));
-              }
               if (v == 'midiKnjiznica') {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -465,8 +453,7 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
                 child: Text('Počisti odigrane (${Odigrane.aplikacija.stevilo})'),
               ),
               const PopupMenuItem(value: 'nastavitve', child: Text('Nastavitve')),
-              const PopupMenuItem(value: 'midi', child: Text('Nastavitve MIDI')),
-              const PopupMenuItem(value: 'midiKnjiznica', child: Text('MIDI ukazi in makri')),
+              const PopupMenuItem(value: 'midiKnjiznica', child: Text('Makri in ukazi')),
               if (baza.jeAdministrator) const PopupMenuItem(value: 'hitro', child: Text('Hitro urejanje (bulk edit)')),
               const PopupMenuItem(value: 'stanje', child: Text('Stanje naprave')),
             ],

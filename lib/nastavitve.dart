@@ -56,6 +56,27 @@ enum Gesta {
   final DejanjeMidi? privzeto;
 }
 
+/// Tema aplikacije na tej napravi.
+enum TemaAplikacije {
+  samodejno('Samodejno (kot naprava)'),
+  svetla('Svetla'),
+  temna('Temna'),
+  crna('Črna za oder');
+
+  const TemaAplikacije(this.ime);
+  final String ime;
+}
+
+/// Barve poudarka teme (ime → barva ARGB).
+const barveTeme = <(String, int)>[
+  ('Oranžna', 0xFFFFC107),
+  ('Modra', 0xFF2196F3),
+  ('Zelena', 0xFF4CAF50),
+  ('Rdeča', 0xFFF44336),
+  ('Vijolična', 0xFF673AB7),
+  ('Turkizna', 0xFF009688),
+];
+
 /// Usmeritev zaslona na tej napravi (zaklep deluje na Androidu).
 enum Usmeritev {
   samodejno('Samodejno'),
@@ -165,6 +186,8 @@ class Nastavitve extends ChangeNotifier {
   static const _akordi = 'akordi';
   static const _skrijIgrane = 'skrij_igrane';
   static const _svetla = 'svetla_tema';
+  static const _tema = 'tema';
+  static const _barvaTeme = 'barva_teme';
   static const _sledenje = 'samodejno_sledenje';
   static const _posiljam = 'posiljam_obracanje';
   static const _sprejemam = 'sprejemam_obracanje';
@@ -268,6 +291,18 @@ class Nastavitve extends ChangeNotifier {
   /// Iskalnik ob listanju ne kaže že igranih pesmi; z vpisano besedo jih najde.
   bool skrijIgrane = true;
   bool svetlaTema = false;
+
+  /// Tema in barva poudarka (indeks v [barveTeme]).
+  TemaAplikacije tema = TemaAplikacije.temna;
+  int barvaTeme = 0;
+
+  Future<void> nastaviTemo(TemaAplikacije t) => _nastavi(() {
+    tema = t;
+    svetlaTema = t == TemaAplikacije.svetla;
+  }, (p) => p.setString(_tema, t.name));
+
+  Future<void> nastaviBarvoTeme(int i) =>
+      _nastavi(() => barvaTeme = i.clamp(0, barveTeme.length - 1), (p) => p.setInt(_barvaTeme, i));
 
   /// Sledilec: pesem, ki jo izbere vodja, se odpre sama.
   bool samodejnoSledenje = true;
@@ -488,6 +523,10 @@ class Nastavitve extends ChangeNotifier {
     akordi = p.getBool(_akordi) ?? d.akordi;
     skrijIgrane = p.getBool(_skrijIgrane) ?? d.skrijIgrane;
     svetlaTema = p.getBool(_svetla) ?? d.svetlaTema;
+    tema =
+        TemaAplikacije.values.where((t) => t.name == p.getString(_tema)).firstOrNull ??
+        (svetlaTema ? TemaAplikacije.svetla : TemaAplikacije.temna);
+    barvaTeme = (p.getInt(_barvaTeme) ?? 0).clamp(0, barveTeme.length - 1);
     samodejnoSledenje = p.getBool(_sledenje) ?? d.samodejnoSledenje;
     posiljamObracanje = p.getBool(_posiljam) ?? d.posiljamObracanje;
     sprejemamObracanje = p.getBool(_sprejemam) ?? d.sprejemamObracanje;
@@ -736,6 +775,7 @@ class Nastavitve extends ChangeNotifier {
 
   Future<void> nastaviSvetloTemo(bool v) {
     svetlaTema = v;
+    tema = v ? TemaAplikacije.svetla : TemaAplikacije.temna;
     return _shrani((p) => p.setBool(_svetla, v));
   }
 

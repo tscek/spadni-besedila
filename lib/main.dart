@@ -311,11 +311,25 @@ Future<void> main(List<String> argumenti) async {
 
 /// Tema aplikacije; gumbi v orodni vrstici so lahko večji (Nastavitve → Velikost gumbov).
 ThemeData _tema(Brightness svetlost) {
-  final f = Nastavitve.aplikacija.velikostGumbov;
+  final n = Nastavitve.aplikacija;
+  final f = n.velikostGumbov;
   final ikone = IconThemeData(size: 24 * f);
+  var barve = ColorScheme.fromSeed(seedColor: Color(barveTeme[n.barvaTeme].$2), brightness: svetlost);
+  // Črna za oder: čisto črno ozadje, ki v temi manj sveti.
+  final crna = svetlost == Brightness.dark && n.tema == TemaAplikacije.crna;
+  if (crna) {
+    barve = barve.copyWith(
+      surface: Colors.black,
+      surfaceContainerLowest: Colors.black,
+      surfaceContainerLow: const Color(0xFF0A0A0A),
+      surfaceContainer: const Color(0xFF111111),
+      surfaceContainerHigh: const Color(0xFF181818),
+      surfaceContainerHighest: const Color(0xFF222222),
+    );
+  }
   return ThemeData(
-    colorSchemeSeed: Colors.amber,
-    brightness: svetlost,
+    colorScheme: barve,
+    scaffoldBackgroundColor: crna ? Colors.black : null,
     fontFamily: 'Roboto',
     appBarTheme: f == 1
         ? null
@@ -395,7 +409,11 @@ class SpadniBesedila extends StatelessWidget {
           const Positioned.fill(child: IntercomOkvir()),
         ],
       ),
-      themeMode: Nastavitve.aplikacija.svetlaTema ? ThemeMode.light : ThemeMode.dark,
+      themeMode: switch (Nastavitve.aplikacija.tema) {
+        TemaAplikacije.samodejno => ThemeMode.system,
+        TemaAplikacije.svetla => ThemeMode.light,
+        _ => ThemeMode.dark,
+      },
       theme: _tema(Brightness.light),
       darkTheme: _tema(Brightness.dark),
       home: ListenableBuilder(

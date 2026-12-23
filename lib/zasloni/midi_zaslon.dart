@@ -508,7 +508,7 @@ class MidiKnjiznicaZaslon extends StatelessWidget {
           final k = baza.midi;
           return Scaffold(
             appBar: AppBar(
-              title: const Text('MIDI ukazi in makri'),
+              title: const Text('Makri in ukazi'),
               bottom: const TabBar(
                 tabs: [
                   Tab(text: 'Ukazi'),

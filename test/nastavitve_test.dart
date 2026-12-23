@@ -14,16 +14,23 @@ void main() {
     Nastavitve.aplikacija = n;
     await tester.runAsync(n.nalozi);
     await tester.pumpWidget(MaterialApp(home: NastavitveZaslon(baza: Baza())));
-    expect(find.byKey(const ValueKey('skupina-Prikaz')), findsOneWidget);
+    for (final ime in ['Videz', 'Pesem', 'Seznami in iskalnik', 'Geste, tipke in nožno stikalo', 'Špil', 'Zvok']) {
+      expect(find.byKey(ValueKey('skupina-$ime')), findsOneWidget);
+    }
     expect(find.byKey(const ValueKey('skupina-Administrator')), findsNothing); // ni administrator
-    expect(find.text('Svetla tema'), findsNothing);
+    expect(find.byKey(const ValueKey('tema')), findsNothing);
 
-    // Iskanje pokaže stikalo neposredno.
+    // Iskanje pokaže temo neposredno.
     await tester.enterText(find.byKey(const ValueKey('nastavitve-isci')), 'tema');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Svetla tema'));
+    await tester.tap(find.byKey(const ValueKey('tema')));
     await tester.pumpAndSettle();
-    expect(n.svetlaTema, isTrue);
+    await tester.tap(find.text('Črna za oder').last);
+    await tester.pumpAndSettle();
+    expect(n.tema, TemaAplikacije.crna);
+    await tester.tap(find.byKey(const ValueKey('barva-teme-1')));
+    await tester.pumpAndSettle();
+    expect(n.barvaTeme, 1);
 
     // Skupina se odpre na svoji strani.
     await tester.enterText(find.byKey(const ValueKey('nastavitve-isci')), '');

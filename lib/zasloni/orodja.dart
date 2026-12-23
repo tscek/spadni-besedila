@@ -7,11 +7,17 @@ import '../baza.dart';
 import '../config.dart';
 import '../midi/midi.dart';
 import '../nastavitve.dart';
+import '../prijava.dart';
 import '../runda.dart';
 import '../snemanje.dart';
+import '../spil/spil.dart';
+import '../zvok_spila.dart';
+import 'fx_panel.dart';
 import 'glasba_vrstica.dart';
 import 'midi_zaslon.dart';
+import 'mikser_okno.dart';
 import 'snemanje_zaslon.dart';
+import 'spil_zaslon.dart' show SpilGumb;
 
 /// Majhna ikona Bluetooth: modra, ko je povezana vsaj ena naprava Bluetooth MIDI. Dotik odpre nastavitve MIDI.
 class BluetoothIkona extends StatelessWidget {
@@ -423,4 +429,84 @@ class _UraState extends State<Ura> {
       child: Text('${t.hour}:${t.minute.toString().padLeft(2, '0')}', style: Theme.of(context).textTheme.titleMedium),
     );
   }
+}
+
+/// Uho: uvodi ob odprtju pesmi (MIDI in zvok) vklopljeni za vse pesmi; skupno vsem na špilu.
+/// Modro, dokler kakšna naprava predvaja uvod pesmi [pesem].
+class UhoGumb extends StatelessWidget {
+  const UhoGumb({super.key, this.pesem});
+
+  final String? pesem;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([ZvokSpila.aplikacija, Nastavitve.aplikacija]),
+    builder: (context, _) {
+      final igra = pesem != null && ZvokSpila.aplikacija.uvod == pesem;
+      return IconButton(
+        key: const ValueKey('uvodi'),
+        tooltip: igra
+            ? 'Uvod se predvaja'
+            : Nastavitve.aplikacija.uvodi
+            ? 'Uvodi vklopljeni: MIDI in zvočni uvod ob odprtju pesmi'
+            : 'Uvodi izklopljeni',
+        isSelected: Nastavitve.aplikacija.uvodi,
+        icon: const Icon(Icons.hearing_disabled),
+        selectedIcon: Icon(Icons.hearing, color: igra ? Colors.blue : null),
+        onPressed: () => ZvokSpila.aplikacija.nastaviUho(!Nastavitve.aplikacija.uvodi),
+      );
+    },
+  );
+}
+
+/// Ali je gumb uvodov smiseln na tej napravi.
+bool get uvodiSmiselni =>
+    Midi.aplikacija.vklopljen || Nastavitve.aplikacija.predvajajUvode || ZvokSpila.aplikacija.lahkoPlayback;
+
+/// Ali je gumb FX smiseln (so gumbi ali XY pad, ali je administrator).
+bool fxSmiseln(Baza baza) => baza.fx.gumbi.isNotEmpty || (baza.fx.xy?.nastavljen ?? false) || baza.jeAdministrator;
+
+/// Orodja zgoraj na seznamu: ista in v istem vrstnem redu kot pri pesmi (nastavitev orodne vrstice),
+/// brez tistih, ki veljajo samo za pesem (Besedilo / PDF, pisava, uredi, playback, YouTube).
+class OrodjaSeznama extends StatelessWidget {
+  const OrodjaSeznama({super.key, required this.baza, required this.spil, required this.prijava});
+
+  final Baza baza;
+  final Spil spil;
+  final Prijava prijava;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([Nastavitve.aplikacija, Midi.aplikacija, ZvokSpila.aplikacija]),
+    builder: (context, _) {
+      final gumbi = [
+        for (final o in Nastavitve.aplikacija.orodjaNa(Mesto.zgoraj))
+          ...switch (o) {
+            Orodje.spil => [SpilGumb(spil: spil, baza: baza, prijava: prijava)],
+            Orodje.bluetooth => [BluetoothIkona(baza: baza)],
+            Orodje.midi => [const MidiLucki()],
+            Orodje.runda => [RundaGumb(baza: baza)],
+            Orodje.ura => [const Ura()],
+            Orodje.xyPad when fxSmiseln(baza) => [const FxGumb()],
+            Orodje.mikser => [const MikserGumb()],
+            Orodje.uvodi when uvodiSmiselni => [const UhoGumb()],
+            _ => const <Widget>[],
+          },
+      ];
+      // Špil je na seznamu vedno (tudi, če je pri pesmi v skupini »Več«).
+      if (!Nastavitve.aplikacija.orodjaNa(Mesto.zgoraj).contains(Orodje.spil)) {
+        gumbi.add(SpilGumb(spil: spil, baza: baza, prijava: prijava));
+      }
+      final sirina = MediaQuery.sizeOf(context).width;
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: (sirina - 220).clamp(96.0, double.infinity)),
+        child: SingleChildScrollView(
+          key: const ValueKey('orodja-seznama'),
+          scrollDirection: Axis.horizontal,
+          reverse: true,
+          child: Row(mainAxisSize: MainAxisSize.min, children: gumbi),
+        ),
+      );
+    },
+  );
 }

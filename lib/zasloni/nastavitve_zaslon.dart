@@ -55,7 +55,99 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
   static _Postavka _p(String iskanje, List<Widget> Function(BuildContext context) vrstice) =>
       (iskanje: iskanje, vrstice: vrstice);
 
+  /// Nastavitve po sklopih: postavke iz [_vsePostavke], razvrščene po vsebini.
   List<_Skupina> _skupine() {
+    final vse = [for (final s in _vsePostavke()) ...s.postavke];
+    final uporabljene = <_Postavka>{};
+    List<_Postavka> izberi(List<String> zacetki) => [
+      for (final z in zacetki)
+        for (final p in vse)
+          if (p.iskanje.startsWith(z) && uporabljene.add(p)) p,
+    ];
+    final admin = widget.prijava != null && baza.jeAdministrator;
+    final skupine = <_Skupina>[
+      (
+        ime: 'Videz',
+        ikona: Icons.palette_outlined,
+        opis: 'Tema in barva, velikost gumbov, usmeritev, zaslon, utrip tempa',
+        postavke: izberi(['Tema', 'Velikost gumbov', 'Usmeritev', 'Zaslon ostane', 'Utrip tempa']),
+      ),
+      (
+        ime: 'Pesem',
+        ikona: Icons.article_outlined,
+        opis: 'Akordi, PDF, oblački, vrstice in orodja v orodni vrstici',
+        postavke: izberi([
+          'Akordi',
+          'Najprej PDF',
+          'PDF čez',
+          'Povečave',
+          'Orodni vrstici',
+          'Vrstica pod orodno',
+          'Oblački',
+          'Spodnja vrstica',
+        ]),
+      ),
+      (
+        ime: 'Seznami in iskalnik',
+        ikona: Icons.list_alt,
+        opis: 'Vrstica na seznamu, iskalnik, čakalna vrsta, odigrane pesmi',
+        postavke: izberi([
+          'Vrstica na seznamu',
+          'Ikoni',
+          'Iskalnik',
+          'V iskalniku',
+          'Napis v čakalni',
+          'Pesem je odigrana',
+        ]),
+      ),
+      (
+        ime: 'Geste, tipke in nožno stikalo',
+        ikona: Icons.touch_app_outlined,
+        opis: 'Geste na pesmi, bližnjice tipkovnice in nožno stikalo',
+        postavke: izberi(['Geste', 'Tipkovnica']),
+      ),
+      (
+        ime: 'Špil',
+        ikona: Icons.groups_outlined,
+        opis: 'Vloga, sledenje, obračanje, rezervni vodja, runda in pavza',
+        postavke: izberi(['Vloga', 'Sledi', 'Pošiljam', 'Sprejemam', 'Rezervni', 'Vsak lahko', 'Runda']),
+      ),
+      (
+        ime: 'Zvok',
+        ikona: Icons.volume_up_outlined,
+        opis: 'Uvodi, playback, zvočni efekti (FX), snemanje, izhodi in vhod',
+        postavke: izberi(['Zvok']),
+      ),
+      (
+        ime: 'Glasba med pavzami',
+        ikona: Icons.queue_music,
+        opis: 'Playliste iz map, crossfade, izhod, mono',
+        postavke: izberi(['Glasba']),
+      ),
+      (
+        ime: 'Naprave',
+        ikona: Icons.settings_input_component_outlined,
+        opis: 'MIDI naprave in kanali, Tyros, mešalka XR18',
+        postavke: izberi(['Nastavitve MIDI', 'Tyros', 'Mešalka']),
+      ),
+      if (admin)
+        (
+          ime: 'Administrator',
+          ikona: Icons.admin_panel_settings_outlined,
+          opis: 'Člani in vloge, deljenje aplikacije, nastavitve pogleda za vse',
+          postavke: izberi(['Člani', 'Deli', 'Pošlji moje']),
+        ),
+    ];
+    // Kar ni razvrščeno (nova nastavitev), ostane vidno v sklopu Pesem.
+    final ostale = [
+      for (final p in vse)
+        if (!uporabljene.contains(p)) p,
+    ];
+    if (ostale.isNotEmpty) skupine[1].postavke.addAll(ostale);
+    return skupine;
+  }
+
+  List<_Skupina> _vsePostavke() {
     final n = Nastavitve.aplikacija;
     final prijava = widget.prijava;
     final admin = prijava != null && baza.jeAdministrator;
@@ -66,9 +158,43 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
         opis: 'Tema, akordi, PDF, zaslon, utrip tempa',
         postavke: [
           _p(
-            'Svetla tema',
+            'Tema svetla temna črna barva poudarka',
             (c) => [
-              SwitchListTile(title: const Text('Svetla tema'), value: n.svetlaTema, onChanged: n.nastaviSvetloTemo),
+              ListTile(
+                title: const Text('Tema'),
+                trailing: DropdownButton<TemaAplikacije>(
+                  key: const ValueKey('tema'),
+                  value: n.tema,
+                  items: [for (final t in TemaAplikacije.values) DropdownMenuItem(value: t, child: Text(t.ime))],
+                  onChanged: (t) => n.nastaviTemo(t ?? TemaAplikacije.temna),
+                ),
+              ),
+              ListTile(
+                title: const Text('Barva poudarka'),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (i, (ime, barva)) in barveTeme.indexed)
+                        Tooltip(
+                          message: ime,
+                          child: InkWell(
+                            key: ValueKey('barva-teme-$i'),
+                            customBorder: const CircleBorder(),
+                            onTap: () => n.nastaviBarvoTeme(i),
+                            child: CircleAvatar(
+                              radius: 18,
+                              backgroundColor: Color(barva),
+                              child: n.barvaTeme == i ? const Icon(Icons.check, color: Colors.white) : null,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
           _p(
@@ -505,7 +631,8 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
             (c) => [
               ListTile(
                 leading: const Icon(Icons.piano),
-                title: const Text('Nastavitve MIDI'),
+                title: const Text('MIDI naprave in kanali'),
+                subtitle: const Text('Vklop MIDI, vhodi in izhodi, takt, XY pad'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () =>
                     Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => MidiNastavitveZaslon(baza: baza))),
@@ -513,7 +640,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
             ],
           ),
           _p(
-            'Mešalka XR18 OSC mixer fejderji AUX in-ear iDCA DCA mute mix on glasba playlista crossfade predvajalnik',
+            'Glasba med pavzami playlista crossfade predvajalnik mono izhod',
             (c) => [
               ListTile(
                 key: const ValueKey('nastavitve-glasba'),
@@ -523,6 +650,11 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const GlasbaNastavitveZaslon())),
               ),
+            ],
+          ),
+          _p(
+            'Mešalka XR18 OSC mixer fejderji AUX in-ear iDCA DCA mute mix on intercom merilniki',
+            (c) => [
               ListTile(
                 key: const ValueKey('nastavitve-mikser'),
                 leading: const Icon(Icons.tune),

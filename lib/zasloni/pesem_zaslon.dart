@@ -980,37 +980,9 @@ class _PesemZaslonState extends State<PesemZaslon> {
         ),
       ],
       Orodje.ura => [const Ura()],
-      Orodje.xyPad
-          when widget.baza.fx.gumbi.isNotEmpty ||
-              (widget.baza.fx.xy?.nastavljen ?? false) ||
-              widget.baza.jeAdministrator =>
-        [const FxGumb()],
+      Orodje.xyPad when fxSmiseln(widget.baza) => [const FxGumb()],
       Orodje.mikser => [const MikserGumb()],
-      Orodje.uvodi
-          when Midi.aplikacija.vklopljen ||
-              Nastavitve.aplikacija.predvajajUvode ||
-              ZvokSpila.aplikacija.lahkoPlayback =>
-        [
-          // Uho je skupno vsem na špilu; modro, dokler kakšna naprava predvaja uvod te pesmi.
-          ListenableBuilder(
-            listenable: ZvokSpila.aplikacija,
-            builder: (context, _) {
-              final igra = ZvokSpila.aplikacija.uvod == widget.pesem.id;
-              return IconButton(
-                key: const ValueKey('uvodi'),
-                tooltip: igra
-                    ? 'Uvod se predvaja'
-                    : Nastavitve.aplikacija.uvodi
-                    ? 'Uvodi vklopljeni: MIDI in zvočni uvod ob odprtju pesmi'
-                    : 'Uvodi izklopljeni',
-                isSelected: Nastavitve.aplikacija.uvodi,
-                icon: const Icon(Icons.hearing_disabled),
-                selectedIcon: Icon(Icons.hearing, color: igra ? Colors.blue : null),
-                onPressed: () => ZvokSpila.aplikacija.nastaviUho(!Nastavitve.aplikacija.uvodi),
-              );
-            },
-          ),
-        ],
+      Orodje.uvodi when uvodiSmiselni => [UhoGumb(pesem: widget.pesem.id)],
       Orodje.playback when _pesem.playback.isNotEmpty && ZvokSpila.aplikacija.lahkoPlayback => [
         ListenableBuilder(
           listenable: ZvokSpila.aplikacija,
