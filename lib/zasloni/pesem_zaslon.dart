@@ -264,8 +264,6 @@ class _PesemZaslonState extends State<PesemZaslon> {
   void initState() {
     super.initState();
     _odprte.add(this);
-    // Nova pesem: dvigi iDCA na mešalki se vrnejo na 0.
-    Mikser.aplikacija.novaPesem(widget.pesem.id);
     _risanje.addListener(() {
       if (mounted) setState(() {});
     });

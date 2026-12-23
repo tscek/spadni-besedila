@@ -172,21 +172,19 @@ void main() {
     expect(m.razcleniXr('XR karkoli 1 2; XR mute 99 on'), isEmpty);
   });
 
-  test('iDCA: premakne trakove relativno, ob novi pesmi se vrne na 0', () async {
+  test('iDCA: premakne trakove relativno, XR idca all 0 vrne na 0', () async {
     await Nastavitve.aplikacija.nastaviMikserSkupine([
       const Idca(ime: 'Vokala', trakovi: ['ch01', 'ch02']),
     ]);
     final (m, sim) = await _povezan();
     addTearDown(m.odklopi);
-    m.novaPesem('a');
     m.izvediZapis('XR idca 1 3');
     expect(dbIzFejderja(sim.stanje['/ch/01/mix/fader'] as double), closeTo(3, 0.1));
     expect(dbIzFejderja(sim.stanje['/ch/02/mix/fader'] as double), closeTo(-7, 0.1));
     expect(m.idca[1], 3);
     // Ročni popravek med pesmijo ostane, vrne se le dvig iDCA.
     m.nastavi('/ch/02/mix/fader', fejderIzDb(-5));
-    m.novaPesem('b');
-    await Future<void>.delayed(const Duration(milliseconds: 1300));
+    m.izvediZapis('XR idca all 0');
     expect(m.idca[1], 0);
     expect(dbIzFejderja(sim.stanje['/ch/01/mix/fader'] as double), closeTo(0, 0.15));
     expect(dbIzFejderja(sim.stanje['/ch/02/mix/fader'] as double), closeTo(-8, 0.15));

@@ -215,7 +215,7 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
             ListTile(
               title: const Text('Virtualni DCA (iDCA)'),
               subtitle: const Text(
-                'En fejder premakne več trakov za enako število dB. Ob menjavi pesmi se dvig vrne na 0. '
+                'En fejder premakne več trakov za enako število dB. Na 0 ga vrneš z makrom ob odprtju ali zaprtju pesmi (XR idca all 0). '
                 'Nastavi jih na napravi, ki upravlja mešalko.',
               ),
               trailing: IconButton(
@@ -251,6 +251,7 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
                 '• XR fader 4 -10  (dB; -inf = čisto dol)\n'
                 '• XR send 2 aux1 -5  (pošiljanje kanala 2 na AUX 1)\n'
                 '• XR idca 1 3  (iDCA 1 dvigni za 3 dB; 0 = nazaj)\n'
+                '• XR idca all 0  (vsi iDCA nazaj na 0)\n'
                 '• XR /ch/01/mix/on 0  (neposreden ukaz OSC)',
                 style: tema.textTheme.bodySmall,
               ),

@@ -117,9 +117,6 @@ class Mikser extends ChangeNotifier {
   /// Trenutni dvig vsakega iDCA (po številki od 1) v dB.
   final Map<int, double> idca = {};
 
-  String? _pesem;
-  Timer? _ponastavitev;
-
   // ---------- Povezava ----------
 
   /// Poveže ali odklopi mešalko glede na nastavitve (naslov IP) in vlogo na špilu.
@@ -177,7 +174,6 @@ class Mikser extends ChangeNotifier {
       t.cancel();
     }
     _potrditve.clear();
-    _ponastavitev?.cancel();
     await _narocnina?.cancel();
     _narocnina = null;
     await _prenos?.zapri();
@@ -393,9 +389,16 @@ class Mikser extends ChangeNotifier {
             out.add(KorakXr.nastavi(t.posiljanje(aux), fejderIzDb(db)));
           }
         case 'idca':
-          final n = int.tryParse(b[1]);
           final db = _db(b[2]);
-          if (n != null && n > 0 && db != null && db.isFinite) out.add(KorakXr.idca(n, db));
+          if (db == null || !db.isFinite) continue;
+          if (b[1].toLowerCase() == 'all') {
+            for (var n = 1; n <= skupine.length; n++) {
+              out.add(KorakXr.idca(n, db));
+            }
+            continue;
+          }
+          final n = int.tryParse(b[1]);
+          if (n != null && n > 0) out.add(KorakXr.idca(n, db));
       }
     }
     return out;
@@ -432,23 +435,6 @@ class Mikser extends ChangeNotifier {
   }
 
   Map<String, double> get _idcaJson => {for (final e in idca.entries) '${e.key}': e.value};
-
-  /// Nova pesem: dvigi iDCA se v sekundi vrnejo na 0 (osnovni mix ostane).
-  void novaPesem(String pesem) {
-    if (pesem == _pesem) return;
-    _pesem = pesem;
-    if (!neposredno || idca.values.every((v) => v == 0)) return;
-    _ponastavitev?.cancel();
-    final zacetek = Map.of(idca);
-    var korak = 0;
-    _ponastavitev = Timer.periodic(const Duration(milliseconds: 100), (t) {
-      korak++;
-      for (final e in zacetek.entries) {
-        nastaviIdca(e.key, korak >= 10 ? 0 : e.value * (1 - korak / 10));
-      }
-      if (korak >= 10) t.cancel();
-    });
-  }
 
   // ---------- Špil ----------
 
@@ -572,7 +558,6 @@ class Mikser extends ChangeNotifier {
 
   @override
   void dispose() {
-    _ponastavitev?.cancel();
     _objava?.cancel();
     for (final t in _potrditve.values) {
       t.cancel();
