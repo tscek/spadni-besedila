@@ -77,10 +77,7 @@ Future<void> main(List<String> argumenti) async {
   Midi.aplikacija.xr = (zapis, samodejno) => Mikser.aplikacija.izvediZapis(zapis, samodejno: samodejno);
   Mikser.aplikacija
     ..mojeIme = (() => baza.imeClana)
-    ..razsiriXr = ((z) => [
-      for (final u in baza.midi.razsiri(z))
-        if (u.ukaz.xr case final x?) x,
-    ].join('; '));
+    ..razsiriXr = ((z) => [for (final u in baza.midi.razsiri(z)) ?u.ukaz.xr].join('; '));
   Midi.aplikacija.intercom = Mikser.aplikacija.intercom;
   // ŠPILEJ!!: intercomi se izklopijo, da noben mikrofon ne ostane brez ozvočenja.
   var bilaPavza = Runda.aplikacija.pavza;
