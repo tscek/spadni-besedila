@@ -18,6 +18,7 @@ import 'efekti_zaslon.dart';
 import 'deli_aplikacijo.dart';
 import 'pdf_risanje.dart';
 import 'midi_zaslon.dart';
+import 'mikser_nastavitve.dart';
 import 'tipkovnica_zaslon.dart';
 
 /// Ena nastavitev: besedilo za iskanje in gradnja vrstice (ali več vrstic).
@@ -507,6 +508,19 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () =>
                     Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => MidiNastavitveZaslon(baza: baza))),
+              ),
+            ],
+          ),
+          _p(
+            'Mešalka XR18 OSC mixer fejderji AUX in-ear iDCA DCA mute mix on',
+            (c) => [
+              ListTile(
+                key: const ValueKey('nastavitve-mikser'),
+                leading: const Icon(Icons.tune),
+                title: const Text('Mešalka XR18'),
+                subtitle: const Text('Naslov IP (na vodji), moj AUX, trakovi v oknu, virtualni DCA-ji'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const MikserNastavitveZaslon())),
               ),
             ],
           ),

@@ -12,6 +12,7 @@ import '../midi/ukazi.dart';
 import 'midi_zaslon.dart' show PoljeMidi;
 import 'urejanje_uvoda.dart' show casUvoda;
 import 'xy_pad.dart';
+import 'mikser_okno.dart';
 
 /// Ali sta FX panel (spodnja polovica) in XY pad (zgornja polovica) odprta; ostaneta odprta tudi ob menjavi pesmi.
 abstract final class FxPrikaz {
@@ -40,7 +41,10 @@ class FxGumb extends StatelessWidget {
         key: const ValueKey('fx'),
         tooltip: 'FX (efekti in XY pad)',
         isSelected: odprt,
-        onPressed: () => FxPrikaz.odprt.value = !odprt,
+        onPressed: () {
+          FxPrikaz.odprt.value = !odprt;
+          if (!odprt) MikserPrikaz.odprt.value = false;
+        },
         icon: Text(
           'FX',
           style: TextStyle(
@@ -68,7 +72,7 @@ class FxOkvir extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([FxPrikaz.odprt, FxPrikaz.xy]),
+    listenable: Listenable.merge([FxPrikaz.odprt, FxPrikaz.xy, MikserPrikaz.odprt]),
     builder: (context, _) => LayoutBuilder(
       builder: (context, meje) {
         final polovica = meje.maxHeight / 2;
@@ -78,10 +82,11 @@ class FxOkvir extends StatelessWidget {
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
-                onTap: FxPrikaz.odprt.value || FxPrikaz.xy.value
+                onTap: FxPrikaz.odprt.value || FxPrikaz.xy.value || MikserPrikaz.odprt.value
                     ? () {
                         FxPrikaz.odprt.value = false;
                         FxPrikaz.xy.value = false;
+                        MikserPrikaz.odprt.value = false;
                       }
                     : null,
                 child: child,
@@ -102,6 +107,15 @@ class FxOkvir extends StatelessWidget {
                 right: 0,
                 height: polovica,
                 child: FxPanel(baza: baza, api: api, pesem: pesem),
+              ),
+            // Mešalka: višje okno (fejderji potrebujejo prostor), čez FX panel.
+            if (MikserPrikaz.odprt.value)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: (meje.maxHeight * 0.62).clamp(220.0, meje.maxHeight),
+                child: const MikserOkno(),
               ),
           ],
         );

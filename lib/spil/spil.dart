@@ -11,6 +11,7 @@ import '../odigrane.dart';
 import '../runda.dart';
 import '../snemanje.dart';
 import '../zvok_spila.dart';
+import '../mikser/mikser.dart';
 import 'oblak.dart';
 import 'preizkus.dart';
 import 'streznik.dart';
@@ -234,6 +235,7 @@ class Spil extends ChangeNotifier {
           _objaviSnemanje();
           _objaviOdigrane();
           ZvokSpila.aplikacija.objavi();
+          Mikser.aplikacija.objavi();
         }
         sledilcev = n;
         povezani = List.unmodifiable(s.povezani);
@@ -267,6 +269,9 @@ class Spil extends ChangeNotifier {
       // Uho in playback: skupna vsem na špilu.
       ZvokSpila.aplikacija.vsem = (m) => _streznik?.poslji(jsonEncode(m));
       ZvokSpila.aplikacija.objavi();
+      // Mešalka: vodja pošilja stanje vsem, sledilci mu pošiljajo spremembe.
+      Mikser.aplikacija.vsem = (m) => _streznik?.poslji(jsonEncode(m));
+      Mikser.aplikacija.objavi();
       // Klicaji: vsak nov ali izbrisan gre takoj vsem.
       _bazaVodje = baza;
       _zadnjiKlicaji = null;
@@ -556,6 +561,8 @@ class Spil extends ChangeNotifier {
         }
       case 'zvok':
         ZvokSpila.aplikacija.odSledilca(u);
+      case 'mikser':
+        Mikser.aplikacija.odSledilca(u);
       case 'nastavi' when u['seznam'] is List:
         final ze = <String>{};
         _nastaviNaslednje([
@@ -865,6 +872,7 @@ class Spil extends ChangeNotifier {
         SnemanjeSpila.aplikacija.vodji = (u) =>
             _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'snemanje', 'admin': baza?.jeAdministrator ?? false, ...u});
         ZvokSpila.aplikacija.vodji = (u) => _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'zvok', ...u});
+        Mikser.aplikacija.vodji = (u) => _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'mikser', ...u});
         _predstaviSe();
         // Klicaj iz aplikacije gre tudi vodji (iPad ga vodji pošlje sam prek /api).
         if (!Config.prekoVodje) {
@@ -902,6 +910,10 @@ class Spil extends ChangeNotifier {
             SnemanjeSpila.aplikacija.izvediTu(j);
           } else if (j['vrsta'] == 'zvok' || j['vrsta'] == 'zvokUkaz') {
             ZvokSpila.aplikacija.odVodje(j);
+          } else if (j['vrsta'] == 'mikser') {
+            Mikser.aplikacija.prevzemi(j);
+          } else if (j['vrsta'] == 'mikserUkaz') {
+            Mikser.aplikacija.ukazOdVodje(j);
           } else if (j['vrsta'] == 'klicaji' && j['klicaji'] is List) {
             baza?.prevzemiKlicaje(
               (j['klicaji'] as List).whereType<Map>().map((m) => m.cast<String, dynamic>()).toList(),
@@ -939,6 +951,7 @@ class Spil extends ChangeNotifier {
       ..pozabiVodjo();
     baza?.obKlicaju = null;
     ZvokSpila.aplikacija.pozabi();
+    Mikser.aplikacija.pozabi();
     if (povezan) {
       povezan = false;
       prekinjeno = true;
@@ -967,6 +980,7 @@ class Spil extends ChangeNotifier {
       ..pozabiVodjo();
     baza?.obKlicaju = null;
     ZvokSpila.aplikacija.pozabi();
+    Mikser.aplikacija.pozabi();
     _ponovnaPovezava?.cancel();
     _nadzorUtripa?.cancel();
     _rezerva?.cancel();
@@ -1003,6 +1017,7 @@ class Spil extends ChangeNotifier {
     _bazaVodje?.removeListener(_objaviKlicaje);
     _bazaVodje = null;
     ZvokSpila.aplikacija.pozabi();
+    Mikser.aplikacija.pozabi();
     await _streznik?.ustavi();
     _streznik = null;
     vloga = VlogaSpila.nic;

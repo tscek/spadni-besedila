@@ -32,7 +32,12 @@ class MidiUkaz {
     this.vrednost = 127,
     this.izhod = '',
     this.opombe = '',
+    this.xr,
   });
+
+  /// Ukaz za mešalko XR18 (»XR mute 5 on«): ne gre na MIDI, ampak mešalki prek OSC.
+  factory MidiUkaz.xr(String zapis, {String ime = ''}) =>
+      MidiUkaz(ime: ime, vrsta: VrstaUkaza.cc, kanal: 1, stevilka: 0, xr: zapis.trim());
 
   factory MidiUkaz.izVrstice(Zapis r) => MidiUkaz(
     id: besedilo(r['ID']),
@@ -55,6 +60,9 @@ class MidiUkaz {
   final int vrednost;
   final String izhod;
   final String opombe;
+
+  /// Zapis ukaza za mešalko (null pri MIDI ukazih).
+  final String? xr;
 
   Zapis vVrstico() => {
     if (id.isNotEmpty) 'ID': id,
@@ -81,13 +89,16 @@ class MidiUkaz {
   List<int>? get bajtiKonca => vrsta == VrstaUkaza.nota && vrednost > 0 ? [0x80 | (kanal - 1), stevilka, 0] : null;
 
   /// Kratek zapis, ki ga razume [razcleniUkaz], npr. "CC 9 12 127".
-  String get zapis => switch (vrsta) {
-    VrstaUkaza.pc => 'PC $kanal $stevilka',
-    _ => '${vrsta.oznaka} $kanal $stevilka $vrednost',
-  };
+  String get zapis =>
+      xr ??
+      switch (vrsta) {
+        VrstaUkaza.pc => 'PC $kanal $stevilka',
+        _ => '${vrsta.oznaka} $kanal $stevilka $vrednost',
+      };
 
   /// Berljiv opis za zaslon; [imeKanala] doda ime naprave na kanalu.
   String opis([String imeKanala = '']) {
+    if (xr case final x?) return 'Mešalka · $x';
     final k = imeKanala.isEmpty ? 'kanal $kanal' : 'kanal $kanal ($imeKanala)';
     return switch (vrsta) {
       VrstaUkaza.pc => 'PC · $k · program $stevilka',
@@ -106,6 +117,7 @@ class MidiUkaz {
     vrednost: vrednost,
     izhod: izhod ?? this.izhod,
     opombe: opombe,
+    xr: xr,
   );
 }
 
@@ -214,6 +226,7 @@ List<String> razdeliZapis(String s) => [
 /// Vrne null, če zapis ni ukaz (torej je ime ukaza ali makra).
 MidiUkaz? razcleniUkaz(String t) {
   final s = t.trim();
+  if (s.length > 3 && s.substring(0, 3).toUpperCase() == 'XR ') return MidiUkaz.xr(s);
   if (s.startsWith('3|')) {
     final d = s.split('|');
     if (d.length < 4) return null;

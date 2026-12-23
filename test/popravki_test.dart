@@ -636,9 +636,11 @@ void main() {
       100,
       scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).last,
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('mesto-youtube')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mesto-youtube')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Zgoraj').last);
+    await tester.tap(find.text('Zgoraj').hitTestable().last);
     await tester.pumpAndSettle();
     expect(Nastavitve.aplikacija.mesto(Orodje.youtube), Mesto.zgoraj);
     await tester.tap(find.text('Zapri'));

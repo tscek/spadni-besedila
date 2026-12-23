@@ -382,4 +382,5 @@ bool dovoljenoNeprijavljenemu(Map<String, dynamic> j, {bool obracajo = false}) =
         j['ukaz'] == 'klicaj' ||
         j['ukaz'] == 'porocilo' ||
         j['ukaz'] == 'zvok' ||
+        j['ukaz'] == 'mikser' ||
         (j['ukaz'] == 'odigrane' && j['akcija'] != 'ponastavi'));

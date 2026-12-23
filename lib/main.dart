@@ -19,6 +19,7 @@ import 'zasloni/ohranjevalnik.dart';
 import 'zasloni/pesem_zaslon.dart';
 import 'zasloni/prijava_zaslon.dart';
 import 'midi/midi.dart';
+import 'mikser/mikser.dart';
 import 'nastavitve.dart';
 import 'odigrane.dart';
 import 'risbe.dart';
@@ -69,6 +70,14 @@ Future<void> main(List<String> argumenti) async {
     // MIDI gumbov FX gre na špilu na napravo »FX MIDI iz te naprave«.
     ..midi = ((ukazi) => ZvokSpila.aplikacija.posljiMidiZapis(ukazi, baza.midi));
   ZvokSpila.aplikacija.knjiznica = () => baza.midi;
+  // Mešalka XR18: upravlja jo vodja (ali naprava z »Mešalka iz te naprave«), drugi prek vodje.
+  Mikser.aplikacija.smeNeposredno = () =>
+      !Config.prekoVodje && (spil.vloga != VlogaSpila.sledilec || Nastavitve.aplikacija.mikserTu);
+  Midi.aplikacija.xr = (zapis, samodejno) => Mikser.aplikacija.izvediZapis(zapis, samodejno: samodejno);
+  void preveriMikser() => Mikser.aplikacija.preveri().ignore();
+  spil.addListener(preveriMikser);
+  Nastavitve.aplikacija.addListener(preveriMikser);
+  preveriMikser();
   Midi.aplikacija.nastavitveTyros = () => baza.tyros;
   Midi.aplikacija.obSpremembiXy = (n) async {
     final api = apiZaEfekte();

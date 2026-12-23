@@ -425,7 +425,22 @@ class Midi extends ChangeNotifier {
   }
 
   /// Pošlje ukaze po vrsti; note off za note pride malo kasneje.
-  Future<int> poslji(List<PoslaniUkaz> ukazi, {KnjiznicaMidi? knjiznica}) async {
+  /// Izvede ukaz za mešalko XR18 (nastavi main); [samodejno] ob odprtju in zaprtju pesmi.
+  void Function(String zapis, bool samodejno)? xr;
+
+  Future<int> poslji(List<PoslaniUkaz> ukazi, {KnjiznicaMidi? knjiznica, bool samodejno = false}) async {
+    // Ukazi za mešalko gredo prek OSC (tudi brez MIDI); iPad jih pošlje vodji skupaj z MIDI.
+    if (prekoVodje == null && ukazi.any((u) => u.ukaz.xr != null)) {
+      for (final u in ukazi.where((u) => u.ukaz.xr != null)) {
+        xr?.call(u.ukaz.xr!, samodejno);
+        _zapisi(u, knjiznica, const ['mešalka']);
+      }
+      ukazi = [
+        for (final u in ukazi)
+          if (u.ukaz.xr == null) u,
+      ];
+      notifyListeners();
+    }
     if (!vklopljen || ukazi.isEmpty) return ukazi.length;
     if (prekoVodje case final vodja?) return _posljiVodji(vodja, ukazi, knjiznica);
     var brezNaprave = 0;
@@ -503,8 +518,10 @@ class Midi extends ChangeNotifier {
       return;
     }
     ustaviTakt();
-    if (prejsnja != null) await poslji(prejsnjaKnjiznica!.obZaprtju(prejsnja), knjiznica: prejsnjaKnjiznica);
-    await poslji([...k.obOdprtju(p, uvod: uvod), if (tyros) ...ukaziTyrosZa(p)], knjiznica: k);
+    if (prejsnja != null) {
+      await poslji(prejsnjaKnjiznica!.obZaprtju(prejsnja), knjiznica: prejsnjaKnjiznica, samodejno: true);
+    }
+    await poslji([...k.obOdprtju(p, uvod: uvod), if (tyros) ...ukaziTyrosZa(p)], knjiznica: k, samodejno: true);
     if (_odprta?.id == p.id) zacniTakt(p, k);
   }
 
@@ -515,7 +532,7 @@ class Midi extends ChangeNotifier {
     _odprta = null;
     _knjiznicaOdprte = null;
     ustaviTakt();
-    if (obOdprtju) await poslji(k.obZaprtju(p), knjiznica: k);
+    if (obOdprtju) await poslji(k.obZaprtju(p), knjiznica: k, samodejno: true);
   }
 
   @override

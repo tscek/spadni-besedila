@@ -1,0 +1,590 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../nastavitve.dart';
+import 'idca.dart';
+import 'osc.dart';
+import 'prenos.dart';
+
+enum VrstaTraku { kanal, vhod, fx, aux, lr }
+
+/// Trak na mešalki XR18: kanal 1–16, AUX vhod, FX povratek, AUX (bus, npr. in-ear) ali glavni izhod (LR).
+class Trak {
+  const Trak(this.id, this.osnova, this.privzetoIme, this.vrsta, [this.st = 0]);
+
+  final String id;
+  final String osnova;
+  final String privzetoIme;
+  final VrstaTraku vrsta;
+  final int st;
+
+  /// Trak, ki gre v glavni mix in na AUX-e (kanal, AUX vhod, FX povratek).
+  bool get jeVir => vrsta == VrstaTraku.kanal || vrsta == VrstaTraku.vhod || vrsta == VrstaTraku.fx;
+
+  String get fejder => '$osnova/mix/fader';
+
+  /// 1 = vklopljen, 0 = mute.
+  String get vklop => '$osnova/mix/on';
+
+  /// »Mix on«: ali gre trak v glavni mix (ozvočenje).
+  String get lr => '$osnova/mix/lr';
+  String posiljanje(int aux) => '$osnova/mix/${aux.toString().padLeft(2, '0')}/level';
+  String get naslovImena => '$osnova/config/name';
+  String get naslovBarve => '$osnova/config/color';
+
+  /// Fejder tega traku za pogled: glavni (0) ali pošiljanje na AUX [aux].
+  String fejderZa(int aux) => aux == 0 || !jeVir ? fejder : posiljanje(aux);
+
+  static String _dv(int i) => i.toString().padLeft(2, '0');
+
+  static final vsi = <Trak>[
+    for (var i = 1; i <= 16; i++) Trak('ch${_dv(i)}', '/ch/${_dv(i)}', 'Ch $i', VrstaTraku.kanal, i),
+    const Trak('aux', '/rtn/aux', 'Aux in', VrstaTraku.vhod),
+    for (var i = 1; i <= 4; i++) Trak('fx$i', '/rtn/$i', 'FX $i', VrstaTraku.fx, i),
+    for (var i = 1; i <= 6; i++) Trak('bus$i', '/bus/$i', 'AUX $i', VrstaTraku.aux, i),
+    const Trak('lr', '/lr', 'LR', VrstaTraku.lr),
+  ];
+
+  static final viri = [
+    for (final t in vsi)
+      if (t.jeVir) t,
+  ];
+
+  static Trak? zId(String id) => vsi.where((t) => t.id == id).firstOrNull;
+  static Trak aux(int n) => vsi.firstWhere((t) => t.vrsta == VrstaTraku.aux && t.st == n);
+  static Trak get glavni => vsi.last;
+}
+
+/// En korak ukaza XR: nastavi [naslov] na [vrednost] ali ga preklopi (0/1), oziroma premakni iDCA.
+class KorakXr {
+  const KorakXr.nastavi(this.naslov, this.vrednost) : preklop = false, idca = 0, db = 0;
+  const KorakXr.preklopi(this.naslov) : vrednost = null, preklop = true, idca = 0, db = 0;
+  const KorakXr.idca(this.idca, this.db) : naslov = '', vrednost = null, preklop = false;
+
+  final String naslov;
+  final Object? vrednost;
+  final bool preklop;
+  final int idca;
+  final double db;
+}
+
+/// Mešalka Behringer XR18 prek OSC. Povezana je naprava vodje (ali naprava z »Mešalka iz te naprave«),
+/// druge naprave dobijo stanje od vodje in mu pošiljajo spremembe.
+class Mikser extends ChangeNotifier {
+  static Mikser aplikacija = Mikser();
+
+  static const vrata = 10024;
+
+  /// Ustvari povezavo UDP (v testih simulator); null, če naprava UDP ne zmore (brskalnik).
+  PrenosOsc? Function() ustvari = ustvariPrenosOsc;
+
+  /// Ali se ta naprava sme sama povezati z mešalko (vodja ali »Mešalka iz te naprave«); nastavi main.
+  bool Function() smeNeposredno = () => true;
+
+  /// Vodja: pošlje sporočilo vsem sledilcem.
+  void Function(Map<String, dynamic>)? vsem;
+
+  /// Sledilec: pošlje ukaz vodji.
+  void Function(Map<String, dynamic>)? vodji;
+
+  /// Vrednosti parametrov po naslovih OSC (npr. /ch/01/mix/fader → 0.75).
+  final Map<String, Object> stanje = {};
+
+  PrenosOsc? _prenos;
+  StreamSubscription<Uint8List>? _narocnina;
+  String? _ip;
+  Timer? _utrip;
+  DateTime? _zadnjic;
+
+  /// Mešalka odgovarja (neposredno ali pri vodji).
+  bool povezan = false;
+  String? napaka;
+
+  /// Sledilec: stanje mešalke je prišlo od vodje.
+  bool odVodje = false;
+
+  /// Ta naprava je sama povezana z mešalko.
+  bool get neposredno => _prenos != null;
+
+  /// Okno mešalke ima smisel: naprava je povezana ali ima stanje od vodje.
+  bool get vidno => neposredno || odVodje;
+
+  /// Virtualni DCA-ji: neposredno iz nastavitev te naprave, pri sledilcu od vodje.
+  List<Idca> _skupineOdVodje = const [];
+  List<Idca> get skupine => neposredno || !odVodje ? Nastavitve.aplikacija.mikserSkupine : _skupineOdVodje;
+
+  /// Trenutni dvig vsakega iDCA (po številki od 1) v dB.
+  final Map<int, double> idca = {};
+
+  String? _pesem;
+  Timer? _ponastavitev;
+
+  // ---------- Povezava ----------
+
+  /// Poveže ali odklopi mešalko glede na nastavitve (naslov IP) in vlogo na špilu.
+  Future<void> preveri() async {
+    if (_preverjam) {
+      _znova = true;
+      return;
+    }
+    _preverjam = true;
+    try {
+      do {
+        _znova = false;
+        final ip = Nastavitve.aplikacija.mikserIp.trim();
+        final zelim = ip.isNotEmpty && smeNeposredno();
+        if (zelim && (ip != _ip || _prenos == null)) {
+          await _povezi(ip);
+        } else if (!zelim && _prenos != null) {
+          await odklopi();
+        }
+      } while (_znova);
+    } finally {
+      _preverjam = false;
+    }
+  }
+
+  bool _preverjam = false;
+  bool _znova = false;
+
+  Future<void> _povezi(String ip) async {
+    await odklopi();
+    final p = ustvari();
+    if (p == null) return;
+    try {
+      await p.odpri(ip, vrata);
+    } catch (e) {
+      napaka = 'Mešalke na $ip ni mogoče odpreti: $e';
+      notifyListeners();
+      return;
+    }
+    _prenos = p;
+    _ip = ip;
+    napaka = null;
+    _narocnina = p.prejeto.listen(_prejmi);
+    _utrip = Timer.periodic(const Duration(seconds: 4), (_) => _utripni());
+    _utripni();
+    _preberiVse().ignore();
+    _objaviVse();
+    notifyListeners();
+  }
+
+  Future<void> odklopi() async {
+    _utrip?.cancel();
+    _utrip = null;
+    for (final t in _potrditve.values) {
+      t.cancel();
+    }
+    _potrditve.clear();
+    _ponastavitev?.cancel();
+    await _narocnina?.cancel();
+    _narocnina = null;
+    await _prenos?.zapri();
+    final bil = _prenos != null;
+    _prenos = null;
+    _ip = null;
+    if (bil) {
+      povezan = false;
+      stanje.clear();
+      _objaviVse();
+      notifyListeners();
+    }
+  }
+
+  void _poslji(Osc o) => _prenos?.poslji(o.vBajte());
+
+  /// /xremote: mešalka 10 s pošilja vse spremembe (tudi iz Mixing Stationa); /xinfo preveri, ali odgovarja.
+  void _utripni() {
+    _poslji(const Osc('/xremote'));
+    _poslji(const Osc('/xinfo'));
+    final z = _zadnjic;
+    if (povezan && (z == null || DateTime.now().difference(z) > const Duration(seconds: 10))) {
+      povezan = false;
+      _objaviVse();
+      notifyListeners();
+    }
+  }
+
+  /// Vsi parametri, ki jih kaže okno mešalke.
+  static List<String> get _naslovi => [
+    for (final t in Trak.vsi) ...[
+      t.naslovImena,
+      t.naslovBarve,
+      t.fejder,
+      t.vklop,
+      if (t.jeVir) ...[t.lr, for (var a = 1; a <= 6; a++) t.posiljanje(a)],
+    ],
+  ];
+
+  /// Vpraša mešalko za vse vrednosti (naslov brez argumenta vrne vrednost).
+  Future<void> _preberiVse() async {
+    final n = _naslovi;
+    for (var i = 0; i < n.length; i++) {
+      if (_prenos == null) return;
+      _poslji(Osc(n[i]));
+      if (i % 20 == 19) await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+
+  void _prejmi(Uint8List b) {
+    var spremembe = false;
+    for (final o in Osc.izBajtov(b)) {
+      _zadnjic = DateTime.now();
+      if (!povezan) {
+        povezan = true;
+        napaka = null;
+        spremembe = true;
+        _zaObjavo['povezan'] = true;
+      }
+      final v = o.vrednost;
+      if (v == null || o.naslov == '/xinfo' || o.naslov == '/status') continue;
+      if (stanje[o.naslov] != v) {
+        stanje[o.naslov] = v;
+        _zaObjavo[o.naslov] = v;
+        spremembe = true;
+      }
+    }
+    if (spremembe) {
+      _objaviKasneje();
+      notifyListeners();
+    }
+  }
+
+  // ---------- Nastavljanje ----------
+
+  final Map<String, Timer> _potrditve = {};
+
+  /// Nastavi parameter (fejder, mute …): neposredno mešalki ali prek vodje.
+  void nastavi(String naslov, Object vrednost) {
+    stanje[naslov] = vrednost;
+    notifyListeners();
+    if (neposredno) {
+      _poslji(Osc(naslov, [vrednost]));
+      _zaObjavo[naslov] = vrednost;
+      _objaviKasneje();
+      // Potrditev: mešalka vrne vrednost, kot jo ima zares (če se ukaz izgubi, se popravi tudi okno).
+      _potrditve[naslov]?.cancel();
+      _potrditve[naslov] = Timer(const Duration(milliseconds: 300), () {
+        _potrditve.remove(naslov);
+        _poslji(Osc(naslov));
+      });
+    } else {
+      vodji?.call({
+        'akcija': 'nastavi',
+        'n': {naslov: vrednost},
+      });
+    }
+  }
+
+  /// Mute ali »mix on«: preklopi 0/1.
+  void preklopi(String naslov) => nastavi(naslov, (stanje[naslov] as num? ?? 1).toInt() == 1 ? 0 : 1);
+
+  double fejder(String naslov) => (stanje[naslov] as num?)?.toDouble() ?? 0;
+  bool vklopljen(String naslov) => (stanje[naslov] as num? ?? 1).toInt() == 1;
+
+  String ime(Trak t) {
+    final s = stanje[t.naslovImena]?.toString().trim() ?? '';
+    return s.isEmpty ? t.privzetoIme : s;
+  }
+
+  /// Barva traku z mešalke (0–15, kot v Mixing Stationu).
+  int barva(Trak t) => (stanje[t.naslovBarve] as num?)?.toInt() ?? 0;
+
+  // ---------- Ukazi XR (makri, nožno stikalo) ----------
+
+  /// Izvede zapis »XR …« (iz makra ali gumba). [samodejno] (ob odprtju pesmi, rundi) izvede samo naprava,
+  /// povezana z mešalko; ročne ukaze druge naprave pošljejo vodji.
+  void izvediZapis(String zapis, {bool samodejno = false}) {
+    if (!neposredno) {
+      if (!samodejno) vodji?.call({'akcija': 'zapis', 'z': zapis});
+      return;
+    }
+    for (final k in razcleniXr(zapis)) {
+      if (k.idca > 0) {
+        nastaviIdca(k.idca, k.db);
+      } else if (k.preklop) {
+        preklopi(k.naslov);
+      } else if (k.vrednost case final v?) {
+        nastavi(k.naslov, v);
+      }
+    }
+  }
+
+  /// Trak po imenu v ukazu: 1–16 (kanali), in (AUX vhod), fx1–fx4, aux1–aux6, lr ali ime kanala z mešalke.
+  List<Trak> _trakovi(String s) {
+    final out = <Trak>[];
+    for (final d in s.split(',')) {
+      final t = d.trim().toLowerCase();
+      if (t.isEmpty) continue;
+      final razpon = RegExp(r'^(\d+)-(\d+)$').firstMatch(t);
+      if (razpon != null) {
+        for (var i = int.parse(razpon[1]!); i <= int.parse(razpon[2]!); i++) {
+          if (i >= 1 && i <= 16) out.add(Trak.vsi[i - 1]);
+        }
+        continue;
+      }
+      final st = int.tryParse(t);
+      if (st != null) {
+        if (st >= 1 && st <= 16) out.add(Trak.vsi[st - 1]);
+        continue;
+      }
+      final po = switch (t) {
+        'in' => Trak.zId('aux'),
+        'lr' => Trak.glavni,
+        _ when t.startsWith('fx') => Trak.zId(t),
+        _ when t.startsWith('aux') && int.tryParse(t.substring(3)) != null => Trak.zId('bus${t.substring(3)}'),
+        _ => Trak.vsi.where((x) => ime(x).toLowerCase().replaceAll(' ', '') == t).firstOrNull,
+      };
+      if (po != null) out.add(po);
+    }
+    return out;
+  }
+
+  static double? _db(String s) {
+    final t = s.toLowerCase().replaceAll('db', '').replaceAll('+', '').trim();
+    if (t == '-inf' || t == 'off' || t == '−∞') return double.negativeInfinity;
+    return double.tryParse(t.replaceAll(',', '.'));
+  }
+
+  /// Razčleni ukaze XR, npr. »XR mute 1,3-5 on«, »XR mix 2 off«, »XR fader 4 -10«, »XR send 1 aux2 -5«,
+  /// »XR idca 1 3«, »XR /ch/01/mix/on 0« (neposreden naslov OSC). Neznani deli se preskočijo.
+  List<KorakXr> razcleniXr(String zapis) {
+    final out = <KorakXr>[];
+    for (final del in zapis.split(';')) {
+      var s = del.trim();
+      if (s.toUpperCase().startsWith('XR ')) s = s.substring(3).trim();
+      if (s.isEmpty) continue;
+      final b = s.split(RegExp(r'\s+'));
+      if (b.first.startsWith('/')) {
+        if (b.length < 2) continue;
+        final v = b.sublist(1).join(' ');
+        out.add(KorakXr.nastavi(b.first, v.contains('.') ? double.tryParse(v) ?? v : int.tryParse(v) ?? v));
+        continue;
+      }
+      final ukaz = b.first.toLowerCase();
+      if (b.length < 3) continue;
+      final vklop = b.last.toLowerCase();
+      switch (ukaz) {
+        case 'mute':
+        case 'mix':
+          for (final t in _trakovi(b[1])) {
+            if (ukaz == 'mix' && !t.jeVir) continue;
+            final naslov = ukaz == 'mute' ? t.vklop : t.lr;
+            if (vklop == 'preklopi' || vklop == 'toggle') {
+              out.add(KorakXr.preklopi(naslov));
+            } else if (vklop == 'on' || vklop == 'off') {
+              // Mute on pomeni, da je kanal izklopljen (/mix/on 0).
+              final on = vklop == 'on';
+              out.add(KorakXr.nastavi(naslov, (ukaz == 'mute' ? !on : on) ? 1 : 0));
+            }
+          }
+        case 'fader':
+          final db = _db(b[2]);
+          if (db == null) continue;
+          for (final t in _trakovi(b[1])) {
+            out.add(KorakXr.nastavi(t.fejder, fejderIzDb(db)));
+          }
+        case 'send' when b.length >= 4:
+          final aux = int.tryParse(b[2].toLowerCase().replaceAll('aux', ''));
+          final db = _db(b[3]);
+          if (aux == null || aux < 1 || aux > 6 || db == null) continue;
+          for (final t in _trakovi(b[1]).where((t) => t.jeVir)) {
+            out.add(KorakXr.nastavi(t.posiljanje(aux), fejderIzDb(db)));
+          }
+        case 'idca':
+          final n = int.tryParse(b[1]);
+          final db = _db(b[2]);
+          if (n != null && n > 0 && db != null && db.isFinite) out.add(KorakXr.idca(n, db));
+      }
+    }
+    return out;
+  }
+
+  // ---------- iDCA ----------
+
+  /// Nastavi dvig iDCA [st] (od 1) na [db]: vsi trakovi skupine se premaknejo za razliko od prejšnjega dviga.
+  void nastaviIdca(int st, double db) {
+    final nov = db.clamp(-30.0, 10.0);
+    if (!neposredno) {
+      idca[st] = nov;
+      notifyListeners();
+      vodji?.call({'akcija': 'idca', 'st': st, 'db': nov});
+      return;
+    }
+    if (st < 1 || st > skupine.length) return;
+    final razlika = nov - (idca[st] ?? 0);
+    idca[st] = nov;
+    if (razlika != 0) {
+      final s = skupine[st - 1];
+      for (final id in s.trakovi) {
+        final t = Trak.zId(id);
+        if (t == null) continue;
+        final naslov = t.fejderZa(s.aux);
+        final f = stanje[naslov];
+        if (f is! num || f <= 0) continue;
+        nastavi(naslov, fejderIzDb(dbIzFejderja(f.toDouble()) + razlika));
+      }
+    }
+    _zaObjavo['idca'] = _idcaJson;
+    _objaviKasneje();
+    notifyListeners();
+  }
+
+  Map<String, double> get _idcaJson => {for (final e in idca.entries) '${e.key}': e.value};
+
+  /// Nova pesem: dvigi iDCA se v sekundi vrnejo na 0 (osnovni mix ostane).
+  void novaPesem(String pesem) {
+    if (pesem == _pesem) return;
+    _pesem = pesem;
+    if (!neposredno || idca.values.every((v) => v == 0)) return;
+    _ponastavitev?.cancel();
+    final zacetek = Map.of(idca);
+    var korak = 0;
+    _ponastavitev = Timer.periodic(const Duration(milliseconds: 100), (t) {
+      korak++;
+      for (final e in zacetek.entries) {
+        nastaviIdca(e.key, korak >= 10 ? 0 : e.value * (1 - korak / 10));
+      }
+      if (korak >= 10) t.cancel();
+    });
+  }
+
+  // ---------- Špil ----------
+
+  final Map<String, Object> _zaObjavo = {};
+  Timer? _objava;
+
+  void _objaviKasneje() {
+    if (vsem == null) {
+      _zaObjavo.clear();
+      return;
+    }
+    _objava ??= Timer(const Duration(milliseconds: 60), () {
+      _objava = null;
+      if (_zaObjavo.isEmpty) return;
+      final n = Map.of(_zaObjavo)
+        ..remove('povezan')
+        ..remove('idca');
+      vsem?.call({'vrsta': 'mikser', 'n': n, 'povezan': povezan, if (_zaObjavo.containsKey('idca')) 'idca': _idcaJson});
+      _zaObjavo.clear();
+    });
+  }
+
+  /// Vodja: celotno stanje (novemu sledilcu ali ob povezavi z mešalko).
+  void _objaviVse() {
+    vsem?.call({
+      'vrsta': 'mikser',
+      'vse': true,
+      'n': stanje,
+      'povezan': povezan,
+      'neposredno': neposredno,
+      'idca': _idcaJson,
+      'skupine': [for (final s in Nastavitve.aplikacija.mikserSkupine) s.vJson()],
+    });
+  }
+
+  void objavi() => _objaviVse();
+
+  /// Sledilec: stanje od vodje.
+  void prevzemi(Map<String, dynamic> j) {
+    if (neposredno) return;
+    if (j['vse'] == true) {
+      stanje.clear();
+      odVodje = j['neposredno'] == true || (j['n'] as Map?)?.isNotEmpty == true;
+      _skupineOdVodje = [
+        for (final s in (j['skupine'] as List?) ?? const [])
+          if (s is Map) Idca.izJson(s.cast<String, dynamic>()),
+      ];
+    } else {
+      odVodje = true;
+    }
+    if (j['n'] case final Map n) {
+      for (final e in n.entries) {
+        if (e.value case final Object v) stanje[e.key.toString()] = v;
+      }
+    }
+    if (j['povezan'] is bool) povezan = j['povezan'] as bool;
+    if (j['idca'] case final Map m) {
+      idca
+        ..clear()
+        ..addAll({for (final e in m.entries) ?int.tryParse(e.key.toString()): (e.value as num).toDouble()});
+    }
+    notifyListeners();
+  }
+
+  /// Vodja: ukaz sledilca.
+  void odSledilca(Map<String, dynamic> u) {
+    switch (u['akcija']) {
+      case 'nastavi' when u['n'] is Map:
+        for (final e in (u['n'] as Map).entries) {
+          if (e.value case final Object v) {
+            if (neposredno) {
+              nastavi(e.key.toString(), v);
+            } else {
+              // Vodja ni povezan z mešalko: naprej na napravo »Mešalka iz te naprave«, če je.
+              vsem?.call({
+                'vrsta': 'mikserUkaz',
+                'akcija': 'nastavi',
+                'n': {e.key.toString(): v},
+              });
+            }
+          }
+        }
+      case 'zapis':
+        if (neposredno) {
+          izvediZapis(u['z']?.toString() ?? '');
+        } else {
+          vsem?.call({'vrsta': 'mikserUkaz', ...u});
+        }
+      case 'idca':
+        final st = (u['st'] as num?)?.toInt() ?? 0;
+        final db = (u['db'] as num?)?.toDouble() ?? 0;
+        if (neposredno) {
+          nastaviIdca(st, db);
+        } else {
+          vsem?.call({'vrsta': 'mikserUkaz', ...u});
+        }
+    }
+  }
+
+  /// Sledilec z »Mešalka iz te naprave«: ukaz, ki ga je vodja posredoval.
+  void ukazOdVodje(Map<String, dynamic> u) {
+    if (neposredno) odSledilca(u);
+  }
+
+  /// Konec špila (ali sledenja): stanje od vodje ne velja več.
+  void pozabi() {
+    vsem = null;
+    vodji = null;
+    _objava?.cancel();
+    _objava = null;
+    _zaObjavo.clear();
+    if (!neposredno) {
+      odVodje = false;
+      povezan = false;
+      stanje.clear();
+      idca.clear();
+      _skupineOdVodje = const [];
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ponastavitev?.cancel();
+    _objava?.cancel();
+    for (final t in _potrditve.values) {
+      t.cancel();
+    }
+    odklopi().ignore();
+    super.dispose();
+  }
+}
+
+/// Barve trakov kot na mešalki X Air (0 = brez, 1–7 barve, 8–15 iste barve obrnjeno).
+const barveTrakov = <int>[
+  0xFF616161, 0xFFE53935, 0xFF43A047, 0xFFFDD835, 0xFF1E88E5, 0xFFD81B60, 0xFF00ACC1, 0xFFEEEEEE, //
+];
+
+int barvaTraku(int i) => barveTrakov[i % 8];

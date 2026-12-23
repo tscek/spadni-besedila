@@ -31,6 +31,8 @@ import 'oznake.dart';
 import 'drsnik.dart' show Vlecenje;
 import 'pdf_risanje.dart';
 import 'fx_panel.dart';
+import 'mikser_okno.dart';
+import '../mikser/mikser.dart';
 import 'posnetki.dart';
 import 'prehod.dart';
 import 'spil_zaslon.dart';
@@ -262,6 +264,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
   void initState() {
     super.initState();
     _odprte.add(this);
+    // Nova pesem: dvigi iDCA na mešalki se vrnejo na 0.
+    Mikser.aplikacija.novaPesem(widget.pesem.id);
     _risanje.addListener(() {
       if (mounted) setState(() {});
     });
@@ -812,7 +816,13 @@ class _PesemZaslonState extends State<PesemZaslon> {
       child: NaMidi(
         dejanje: _dejanje,
         child: ListenableBuilder(
-          listenable: Listenable.merge([widget.baza, Midi.aplikacija, Nastavitve.aplikacija, ?widget.spil]),
+          listenable: Listenable.merge([
+            widget.baza,
+            Midi.aplikacija,
+            Nastavitve.aplikacija,
+            Mikser.aplikacija,
+            ?widget.spil,
+          ]),
           builder: (context, _) => _zaslon(context),
         ),
       ),
@@ -975,6 +985,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
               (widget.baza.fx.xy?.nastavljen ?? false) ||
               widget.baza.jeAdministrator =>
         [const FxGumb()],
+      Orodje.mikser when Mikser.aplikacija.vidno || Nastavitve.aplikacija.mikserIp.isNotEmpty => [const MikserGumb()],
       Orodje.uvodi
           when Midi.aplikacija.vklopljen ||
               Nastavitve.aplikacija.predvajajUvode ||

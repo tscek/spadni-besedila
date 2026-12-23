@@ -88,7 +88,11 @@ class ZvokSpila extends ChangeNotifier {
     if (!fxMidiDrugje) {
       if (surovo) {
         for (final u in ukazi) {
-          midi.posljiSurovo(u.ukaz.bajti, u.izhod);
+          if (u.ukaz.xr case final x?) {
+            midi.xr?.call(x, false);
+          } else {
+            midi.posljiSurovo(u.ukaz.bajti, u.izhod);
+          }
         }
         midi.aktivnostIzhoda.value++;
       } else {
@@ -153,7 +157,11 @@ class ZvokSpila extends ChangeNotifier {
               if (razcleniUkaz(x['z']?.toString() ?? '') case final m?) PoslaniUkaz(m, x['i']?.toString() ?? ''),
           ];
           for (final p in ukazi) {
-            midi.posljiSurovo(p.ukaz.bajti, p.izhod);
+            if (p.ukaz.xr case final x?) {
+              midi.xr?.call(x, false);
+            } else {
+              midi.posljiSurovo(p.ukaz.bajti, p.izhod);
+            }
           }
           if (ukazi.isNotEmpty) midi.aktivnostIzhoda.value++;
         }

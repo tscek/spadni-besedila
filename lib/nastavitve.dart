@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'midi/ukazi.dart';
+import 'mikser/idca.dart';
 import 'models.dart';
 
 /// Gumbi in prikazi v orodnih vrsticah pri pesmi.
@@ -18,6 +19,7 @@ enum Orodje {
   ura('Ura', 'Ura', Mesto.skrito),
   uvodi('Uvodi ob odprtju pesmi: MIDI in zvok (vklop in izklop)', 'Uvodi', Mesto.skupina),
   xyPad('FX: zvočni efekti in XY pad', 'FX', Mesto.zgoraj),
+  mikser('Mešalka XR18 (fejderji, mute, mix on, AUX)', 'Mešalka', Mesto.zgoraj),
   playback('Playback ▶/■ (če ga ima pesem)', 'Playback', Mesto.skupina),
   youtube('YouTube (če ima pesem povezavo)', 'YouTube', Mesto.skupina);
 
@@ -181,6 +183,12 @@ class Nastavitve extends ChangeNotifier {
   static const _hraniEfekte = 'hrani_efekte';
   static const _predvajajEfekte = 'predvajaj_efekte';
   static const _fxMidiTu = 'fx_midi_tu';
+  static const _mikserIp = 'mikser_ip';
+  static const _mikserTu = 'mikser_tu';
+  static const _mikserTrakovi = 'mikser_trakovi';
+  static const _mikserAux = 'mikser_aux';
+  static const _mikserSamoAux = 'mikser_samo_aux';
+  static const _mikserSkupine = 'mikser_skupine';
   static const _izhodEfektov = 'izhod_efektov';
   static const _playbackMedFx = 'playback_med_fx';
   static const _poljaSeznama = 'polja_seznama';
@@ -309,6 +317,37 @@ class Nastavitve extends ChangeNotifier {
 
   Future<void> nastaviFxMidiTu(bool da) => _nastavi(() => fxMidiTu = da, (p) => p.setBool(_fxMidiTu, da));
 
+  /// Naslov IP mešalke XR18 (vpiše se na vodji, npr. PC); prazno = brez mešalke.
+  String mikserIp = '';
+
+  /// Mešalko upravlja ta naprava, tudi ko na špilu sledi (rezerva); privzeto jo upravlja samo vodja.
+  bool mikserTu = false;
+
+  /// Trakovi v oknu mešalke (ID-ji, npr. ch01, fx1); prazno = vsi.
+  List<String> mikserTrakovi = const [];
+
+  /// Pogled, ki se odpre v oknu mešalke: 0 = glavni mix (LR), 1–6 = moj AUX (in-ear).
+  int mikserAux = 0;
+
+  /// V oknu mešalke samo moj AUX (brez izbire LR in drugih AUX-ov).
+  bool mikserSamoAux = false;
+
+  /// Virtualni DCA-ji (na napravi, ki upravlja mešalko).
+  List<Idca> mikserSkupine = const [];
+
+  Future<void> nastaviMikserIp(String v) =>
+      _nastavi(() => mikserIp = v.trim(), (p) => p.setString(_mikserIp, v.trim()));
+  Future<void> nastaviMikserTu(bool da) => _nastavi(() => mikserTu = da, (p) => p.setBool(_mikserTu, da));
+  Future<void> nastaviMikserTrakove(List<String> v) =>
+      _nastavi(() => mikserTrakovi = List.unmodifiable(v), (p) => p.setStringList(_mikserTrakovi, v));
+  Future<void> nastaviMikserAux(int v) => _nastavi(() => mikserAux = v.clamp(0, 6), (p) => p.setInt(_mikserAux, v));
+  Future<void> nastaviMikserSamoAux(bool da) =>
+      _nastavi(() => mikserSamoAux = da, (p) => p.setBool(_mikserSamoAux, da));
+  Future<void> nastaviMikserSkupine(List<Idca> v) => _nastavi(
+    () => mikserSkupine = List.unmodifiable(v),
+    (p) => p.setString(_mikserSkupine, jsonEncode([for (final s in v) s.vJson()])),
+  );
+
   Future<void> nastaviHraniEfekte(bool da) => _nastavi(() => hraniEfekte = da, (p) => p.setBool(_hraniEfekte, da));
   Future<void> nastaviPredvajajEfekte(bool da) =>
       _nastavi(() => predvajajEfekte = da, (p) => p.setBool(_predvajajEfekte, da));
@@ -419,6 +458,19 @@ class Nastavitve extends ChangeNotifier {
     hraniEfekte = p.getBool(_hraniEfekte) ?? d.hraniEfekte;
     predvajajEfekte = p.getBool(_predvajajEfekte) ?? d.predvajajEfekte;
     fxMidiTu = p.getBool(_fxMidiTu) ?? d.fxMidiTu;
+    mikserIp = p.getString(_mikserIp) ?? d.mikserIp;
+    mikserTu = p.getBool(_mikserTu) ?? d.mikserTu;
+    mikserTrakovi = p.getStringList(_mikserTrakovi) ?? d.mikserTrakovi;
+    mikserAux = (p.getInt(_mikserAux) ?? d.mikserAux).clamp(0, 6);
+    mikserSamoAux = p.getBool(_mikserSamoAux) ?? d.mikserSamoAux;
+    try {
+      mikserSkupine = [
+        for (final s in jsonDecode(p.getString(_mikserSkupine) ?? '[]') as List)
+          if (s is Map) Idca.izJson(s.cast<String, dynamic>()),
+      ];
+    } catch (_) {
+      mikserSkupine = const [];
+    }
     izhodEfektov = p.getString(_izhodEfektov) ?? d.izhodEfektov;
     playbackMedFx = (p.getInt(_playbackMedFx) ?? d.playbackMedFx).clamp(0, 100);
     List<T>? seznam<T extends Enum>(String kljuc, List<T> vrednosti) {
