@@ -408,6 +408,11 @@ class Midi extends ChangeNotifier {
 
   /// Pošlje dejanje zaslonom od vrha navzdol, dokler ga kateri ne izvede.
   bool sprozi(DejanjeMidi d) {
+    // Intercom deluje na vsakem zaslonu.
+    if (d == DejanjeMidi.intercom && intercom != null) {
+      intercom!();
+      return true;
+    }
     for (final p in _prejemniki.reversed.toList()) {
       if (p(d)) return true;
     }
@@ -427,6 +432,9 @@ class Midi extends ChangeNotifier {
   /// Pošlje ukaze po vrsti; note off za note pride malo kasneje.
   /// Izvede ukaz za mešalko XR18 (nastavi main); [samodejno] ob odprtju in zaprtju pesmi.
   void Function(String zapis, bool samodejno)? xr;
+
+  /// Intercom vklop/izklop (nožno stikalo, tipka, gesta); nastavi main.
+  void Function()? intercom;
 
   Future<int> poslji(List<PoslaniUkaz> ukazi, {KnjiznicaMidi? knjiznica, bool samodejno = false}) async {
     // Ukazi za mešalko gredo prek OSC (tudi brez MIDI); iPad jih pošlje vodji skupaj z MIDI.

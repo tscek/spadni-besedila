@@ -659,9 +659,11 @@ class _PesemZaslonState extends State<PesemZaslon> {
       // Prsti morajo pasti skoraj hkrati, sicer to ni gesta.
       if (zdaj.difference(_prviDol ?? zdaj) > const Duration(milliseconds: 250)) _vecPrstovVelja = false;
       _pridrzanjeDveh?.cancel();
-      if (_dotiki.length == 2 && _vecPrstovVelja) {
+      if ((_dotiki.length == 2 || _dotiki.length == 3) && _vecPrstovVelja) {
+        final prstov = _dotiki.length;
+        final g = prstov == 2 ? Gesta.pridrzanjeDvaPrsta : Gesta.pridrzanjeTriPrsti;
         _pridrzanjeDveh = Timer(const Duration(milliseconds: 600), () {
-          if (_dotiki.length == 2 && _vecPrstovVelja && !_gestaSprozena && _gesta(Gesta.pridrzanjeDvaPrsta)) {
+          if (_dotiki.length == prstov && _vecPrstovVelja && !_gestaSprozena && _gesta(g)) {
             _gestaSprozena = true;
           }
         });
@@ -983,7 +985,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
               (widget.baza.fx.xy?.nastavljen ?? false) ||
               widget.baza.jeAdministrator =>
         [const FxGumb()],
-      Orodje.mikser when Mikser.aplikacija.vidno || Nastavitve.aplikacija.mikserIp.isNotEmpty => [const MikserGumb()],
+      Orodje.mikser => [const MikserGumb()],
       Orodje.uvodi
           when Midi.aplikacija.vklopljen ||
               Nastavitve.aplikacija.predvajajUvode ||

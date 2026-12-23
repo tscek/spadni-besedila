@@ -47,6 +47,7 @@ enum Gesta {
   dvaPrsta('Tap z dvema prstoma', DejanjeMidi.iskalnik),
   triPrsti('Tap s tremi prsti', DejanjeMidi.cakalnaVrsta),
   pridrzanjeDvaPrsta('Pridržanje z dvema prstoma', null),
+  pridrzanjeTriPrsti('Pridržanje s tremi prsti', DejanjeMidi.intercom),
   leviRob('Tap na levi rob', null),
   desniRob('Tap na desni rob', null);
 
@@ -189,6 +190,8 @@ class Nastavitve extends ChangeNotifier {
   static const _mikserAux = 'mikser_aux';
   static const _mikserSamoAux = 'mikser_samo_aux';
   static const _mikserSkupine = 'mikser_skupine';
+  static const _mikserPrehod = 'mikser_prehod';
+  static const _intercom = 'mikser_intercom';
   static const _izhodEfektov = 'izhod_efektov';
   static const _playbackMedFx = 'playback_med_fx';
   static const _poljaSeznama = 'polja_seznama';
@@ -335,6 +338,17 @@ class Nastavitve extends ChangeNotifier {
   /// Virtualni DCA-ji (na napravi, ki upravlja mešalko).
   List<Idca> mikserSkupine = const [];
 
+  /// Čas prehoda fejderjev in iDCA v ukazih XR (ms); 0 = takoj.
+  int mikserPrehod = 1000;
+
+  /// Ukazi XR (ali makri) za moj intercom: ob vklopu se izvedejo, ob izklopu se vrednosti vrnejo.
+  String intercomUkazi = '';
+
+  Future<void> nastaviMikserPrehod(int ms) =>
+      _nastavi(() => mikserPrehod = ms.clamp(0, 10000), (p) => p.setInt(_mikserPrehod, ms));
+  Future<void> nastaviIntercomUkazi(String v) =>
+      _nastavi(() => intercomUkazi = v.trim(), (p) => p.setString(_intercom, v.trim()));
+
   Future<void> nastaviMikserIp(String v) =>
       _nastavi(() => mikserIp = v.trim(), (p) => p.setString(_mikserIp, v.trim()));
   Future<void> nastaviMikserTu(bool da) => _nastavi(() => mikserTu = da, (p) => p.setBool(_mikserTu, da));
@@ -463,6 +477,8 @@ class Nastavitve extends ChangeNotifier {
     mikserTrakovi = p.getStringList(_mikserTrakovi) ?? d.mikserTrakovi;
     mikserAux = (p.getInt(_mikserAux) ?? d.mikserAux).clamp(0, 6);
     mikserSamoAux = p.getBool(_mikserSamoAux) ?? d.mikserSamoAux;
+    mikserPrehod = (p.getInt(_mikserPrehod) ?? d.mikserPrehod).clamp(0, 10000);
+    intercomUkazi = p.getString(_intercom) ?? d.intercomUkazi;
     try {
       mikserSkupine = [
         for (final s in jsonDecode(p.getString(_mikserSkupine) ?? '[]') as List)

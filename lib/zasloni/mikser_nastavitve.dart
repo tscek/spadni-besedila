@@ -14,10 +14,12 @@ class MikserNastavitveZaslon extends StatefulWidget {
 
 class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
   late final _ip = TextEditingController(text: Nastavitve.aplikacija.mikserIp);
+  late final _intercom = TextEditingController(text: Nastavitve.aplikacija.intercomUkazi);
 
   @override
   void dispose() {
     _ip.dispose();
+    _intercom.dispose();
     super.dispose();
   }
 
@@ -186,6 +188,46 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
               value: n.mikserSamoAux,
               onChanged: n.mikserAux == 0 ? null : n.nastaviMikserSamoAux,
             ),
+            ListTile(
+              title: const Text('Čas prehoda v ukazih XR'),
+              subtitle: const Text(
+                'Fejderji, pošiljanja, gain in iDCA iz makrov se premikajo postopno. '
+                'Izjema v ukazu: na koncu dodaj npr. 0s (takoj) ali 3s.',
+              ),
+              trailing: DropdownButton<int>(
+                key: const ValueKey('mikser-prehod'),
+                value: const [0, 500, 1000, 2000, 3000, 5000].contains(n.mikserPrehod) ? n.mikserPrehod : 1000,
+                items: [
+                  for (final ms in const [0, 500, 1000, 2000, 3000, 5000])
+                    DropdownMenuItem(
+                      value: ms,
+                      child: Text(
+                        ms == 0 ? 'Takoj' : '${(ms / 1000).toString().replaceAll('.0', '').replaceAll('.', ',')} s',
+                      ),
+                    ),
+                ],
+                onChanged: (v) => n.nastaviMikserPrehod(v ?? 1000),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              title: const Text('Moj intercom'),
+              subtitle: const Text(
+                'Ukazi XR ali ime makra, ki se izvedejo ob vklopu (nožno stikalo, tipka ali pridržanje s tremi prsti). '
+                'Ob izklopu se vse vrne na prejšnje vrednosti, ob ŠPILEJ!! pa se intercom izklopi sam. '
+                'Npr. XR mix 1 off; XR gain 1 +=5; XR send 3 aux1 -=10',
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                key: const ValueKey('mikser-intercom'),
+                controller: _intercom,
+                decoration: const InputDecoration(labelText: 'Ukazi ob vklopu intercoma', hintText: 'XR mix 1 off; …'),
+                onChanged: n.nastaviIntercomUkazi,
+              ),
+            ),
+            const SizedBox(height: 8),
             const Divider(),
             ListTile(
               title: const Text('Trakovi v oknu'),
@@ -248,11 +290,13 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
                 'Ukazi za mešalko v makrih, gumbih, nožnem stikalu in gumbih PAVZA / ŠPILEJ!! (ločeni s ;):\n'
                 '• XR mute 5 on / off / preklopi  (kanali: 1, 1-4, 1,3,7, in = AUX vhod, fx1–fx4, aux1–aux6, lr)\n'
                 '• XR mix 3 off  (mix on: ali gre kanal v ozvočenje)\n'
-                '• XR fader 4 -10  (dB; -inf = čisto dol)\n'
+                '• XR fader 4 -10  (dB; -inf = čisto dol; -=10 ali +=5 = relativno)\n'
+                '• XR gain 1 +=5  (gain kanala; pazi, vpliva na vse mixe)\n'
                 '• XR send 2 aux1 -5  (pošiljanje kanala 2 na AUX 1)\n'
                 '• XR idca 1 3  (iDCA 1 dvigni za 3 dB; 0 = nazaj)\n'
                 '• XR idca all 0  (vsi iDCA nazaj na 0)\n'
-                '• XR /ch/01/mix/on 0  (neposreden ukaz OSC)',
+                '• XR /ch/01/mix/on 0  (neposreden ukaz OSC)\n'
+                'Na koncu ukaza lahko dodaš čas prehoda, npr. XR fader 3 -inf 0s (takoj) ali 3s.',
                 style: tema.textTheme.bodySmall,
               ),
             ),

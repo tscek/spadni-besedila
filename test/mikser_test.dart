@@ -13,6 +13,7 @@ import 'package:spadni_besedila/mikser/mikser.dart';
 import 'package:spadni_besedila/mikser/osc.dart';
 import 'package:spadni_besedila/mikser/prenos.dart';
 import 'package:spadni_besedila/nastavitve.dart';
+import 'package:spadni_besedila/zasloni/intercom_okvir.dart';
 import 'package:spadni_besedila/zasloni/mikser_okno.dart';
 
 /// Simulator mešalke XR18: odgovarja na vprašanja (naslov brez argumenta), si zapomni nastavljeno.
@@ -21,8 +22,13 @@ class SimXr implements PrenosOsc {
     '/ch/01/config/name': 'Tomaž',
     '/ch/02/config/name': 'Matej',
     '/ch/01/config/color': 1,
-    for (final t in Trak.vsi) ...{t.fejder: 0.75, t.vklop: 1, if (t.jeVir) t.lr: 1},
+    for (final t in Trak.vsi) ...{
+      t.fejder: 0.75,
+      t.vklop: 1,
+      if (t.jeVir) ...{t.lr: 1, t.posiljanje(1): 0.75},
+    },
     '/ch/02/mix/fader': 0.5,
+    '/headamp/01/gain': gainIzDb(20),
   };
   final nastavljeno = <Osc>[];
   final _iz = StreamController<Uint8List>.broadcast();
@@ -95,7 +101,7 @@ Map<String, dynamic> _json(Map<String, dynamic> m) => jsonDecode(jsonEncode(m)) 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    Nastavitve.aplikacija = Nastavitve();
+    Nastavitve.aplikacija = Nastavitve()..mikserPrehod = 0;
   });
 
   test('OSC: zapis in branje sporočila, svežnja in pretvorba dB', () {
@@ -274,5 +280,101 @@ void main() {
     await tester.runAsync(m.odklopi);
     await tester.pump(const Duration(seconds: 1));
     MikserPrikaz.pogled.value = null;
+  });
+
+  test('prehodi: fejder v 1 s, 0s takoj, relativni fader in gain', () async {
+    final (m, sim) = await _povezan();
+    addTearDown(m.odklopi);
+    Nastavitve.aplikacija.mikserPrehod = 1000;
+    m.izvediZapis('XR fader 1 -20');
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final vmes = dbIzFejderja(sim.stanje['/ch/01/mix/fader'] as double);
+    expect(vmes, lessThan(-1));
+    expect(vmes, greaterThan(-19));
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    expect(dbIzFejderja(sim.stanje['/ch/01/mix/fader'] as double), closeTo(-20, 0.2));
+
+    m.izvediZapis('XR fader 3 -inf 0s; XR fader 4 -=6 0s; XR gain 1 +=5 0s');
+    expect(sim.stanje['/ch/03/mix/fader'], 0.0);
+    expect(dbIzFejderja(sim.stanje['/ch/04/mix/fader'] as double), closeTo(-6, 0.2));
+    expect(dbIzGaina(sim.stanje['/headamp/01/gain'] as double), closeTo(25, 0.01));
+
+    // Ročni premik ustavi prehod.
+    m.izvediZapis('XR fader 5 -30 2s');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    m.nastavi('/ch/05/mix/fader', 0.6);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(sim.stanje['/ch/05/mix/fader'], closeTo(0.6, 0.0001));
+  });
+
+  test('intercom: zapomni vrednosti, izvede ukaze, ob izklopu ali ŠPILEJ vrne; prek vodje', () async {
+    final (vodja, sim) = await _povezan();
+    addTearDown(vodja.odklopi);
+    vodja.mojeIme = () => 'Tomaž';
+    await Nastavitve.aplikacija.nastaviIntercomUkazi('XR mix 1 off; XR gain 1 +=5; XR send 3 aux1 -=10');
+    vodja.intercom();
+    expect(vodja.govorijo, ['Tomaž']);
+    expect(vodja.mojIntercom, isTrue);
+    expect(sim.stanje['/ch/01/mix/lr'], 0);
+    expect(dbIzGaina(sim.stanje['/headamp/01/gain'] as double), closeTo(25, 0.01));
+    expect(dbIzFejderja(sim.stanje['/ch/03/mix/01/level'] as double), closeTo(-10, 0.2));
+    vodja.intercom();
+    expect(vodja.govorijo, isEmpty);
+    expect(sim.stanje['/ch/01/mix/lr'], 1);
+    expect(dbIzGaina(sim.stanje['/headamp/01/gain'] as double), closeTo(20, 0.01));
+    expect(sim.stanje['/ch/03/mix/01/level'], closeTo(0.75, 0.001));
+
+    // Sledilec pošlje svoje ukaze vodji, okvir vidijo vsi.
+    final sledilec = Mikser()
+      ..ustvari = (() => null)
+      ..mojeIme = () => 'Matej';
+    vodja.vsem = (j) => sledilec.prevzemi(_json(j));
+    sledilec.vodji = (j) => vodja.odSledilca(_json(j));
+    vodja.objavi();
+    await Nastavitve.aplikacija.nastaviIntercomUkazi('XR mix 2 off');
+    sledilec.intercom();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(vodja.govorijo, ['Matej']);
+    expect(sledilec.govorijo, ['Matej']);
+    expect(sledilec.mojIntercom, isTrue);
+    expect(sim.stanje['/ch/02/mix/lr'], 0);
+    vodja.izklopiIntercome();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(sim.stanje['/ch/02/mix/lr'], 1);
+    expect(sledilec.govorijo, isEmpty);
+  });
+
+  testWidgets('brez mešalke: okno sivo z vsemi trakovi, nič se ne pošlje; okvir intercoma', (tester) async {
+    final m = Mikser()..ustvari = (() => null);
+    final prej = Mikser.aplikacija;
+    Mikser.aplikacija = m;
+    addTearDown(() => Mikser.aplikacija = prej);
+    final poslano = <Map<String, dynamic>>[];
+    m.vodji = poslano.add;
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Stack(
+            children: [
+              SizedBox(height: 420, child: MikserOkno()),
+              Positioned.fill(child: IntercomOkvir()),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('mikser-ni-povezave')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trak-ch01')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('mute-ch01')));
+    await tester.drag(find.byKey(const ValueKey('fejder-ch01')), const Offset(0, -60));
+    await tester.pump();
+    expect(poslano, isEmpty);
+    expect(find.byKey(const ValueKey('intercom-okvir')), findsNothing);
+
+    m.prevzemi({
+      'intercom': ['Tomaž'],
+    });
+    await tester.pump();
+    expect(find.text('Intercom: Tomaž'), findsOneWidget);
   });
 }

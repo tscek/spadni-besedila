@@ -33,6 +33,9 @@ class Trak {
   String get naslovImena => '$osnova/config/name';
   String get naslovBarve => '$osnova/config/color';
 
+  /// Gain predojačevalca (samo kanali 1–16): 0–1 = −12 … +60 dB.
+  String? get gain => vrsta == VrstaTraku.kanal ? '/headamp/${_dv(st)}/gain' : null;
+
   /// Fejder tega traku za pogled: glavni (0) ali pošiljanje na AUX [aux].
   String fejderZa(int aux) => aux == 0 || !jeVir ? fejder : posiljanje(aux);
 
@@ -58,16 +61,55 @@ class Trak {
 
 /// En korak ukaza XR: nastavi [naslov] na [vrednost] ali ga preklopi (0/1), oziroma premakni iDCA.
 class KorakXr {
-  const KorakXr.nastavi(this.naslov, this.vrednost) : preklop = false, idca = 0, db = 0;
-  const KorakXr.preklopi(this.naslov) : vrednost = null, preklop = true, idca = 0, db = 0;
-  const KorakXr.idca(this.idca, this.db) : naslov = '', vrednost = null, preklop = false;
+  const KorakXr.nastavi(this.naslov, this.vrednost, {this.cas})
+    : preklop = false,
+      idca = 0,
+      db = 0,
+      za = null,
+      gain = false;
+  const KorakXr.preklopi(this.naslov)
+    : vrednost = null,
+      preklop = true,
+      idca = 0,
+      db = 0,
+      cas = 0,
+      za = null,
+      gain = false;
+  const KorakXr.idca(this.idca, this.db, {this.cas, this.za})
+    : naslov = '',
+      vrednost = null,
+      preklop = false,
+      gain = false;
+
+  /// Relativni premik fejderja ali gaina za [za] dB (»XR fader 3 -=10«, »XR gain 1 +=5«).
+  const KorakXr.za(this.naslov, double this.za, {this.cas, this.gain = false})
+    : vrednost = null,
+      preklop = false,
+      idca = 0,
+      db = 0;
 
   final String naslov;
   final Object? vrednost;
   final bool preklop;
   final int idca;
   final double db;
+
+  /// Relativna sprememba v dB (null = absolutna vrednost).
+  final double? za;
+
+  /// [naslov] je gain (−12 … +60 dB), ne fejder.
+  final bool gain;
+
+  /// Čas prehoda v ms (null = iz nastavitev, 0 = takoj).
+  final int? cas;
+
+  /// Ali se vrednost spreminja postopno (fejder, pošiljanje, gain, iDCA); mute in mix on sta takojšnja.
+  bool get zvezno => idca > 0 || za != null || (vrednost is double && !preklop);
 }
+
+/// Gain v dB iz vrednosti 0–1 in nazaj (XR18: −12 … +60 dB).
+double dbIzGaina(double v) => -12 + v.clamp(0.0, 1.0) * 72;
+double gainIzDb(double db) => ((db + 12) / 72).clamp(0.0, 1.0);
 
 /// Mešalka Behringer XR18 prek OSC. Povezana je naprava vodje (ali naprava z »Mešalka iz te naprave«),
 /// druge naprave dobijo stanje od vodje in mu pošiljajo spremembe.
@@ -168,6 +210,7 @@ class Mikser extends ChangeNotifier {
   }
 
   Future<void> odklopi() async {
+    _ustaviPrehode();
     _utrip?.cancel();
     _utrip = null;
     for (final t in _potrditve.values) {
@@ -183,6 +226,8 @@ class Mikser extends ChangeNotifier {
     if (bil) {
       povezan = false;
       stanje.clear();
+      _intercomi.clear();
+      govorijo = const [];
       _objaviVse();
       notifyListeners();
     }
@@ -209,6 +254,7 @@ class Mikser extends ChangeNotifier {
       t.naslovBarve,
       t.fejder,
       t.vklop,
+      ?t.gain,
       if (t.jeVir) ...[t.lr, for (var a = 1; a <= 6; a++) t.posiljanje(a)],
     ],
   ];
@@ -251,8 +297,13 @@ class Mikser extends ChangeNotifier {
 
   final Map<String, Timer> _potrditve = {};
 
-  /// Nastavi parameter (fejder, mute …): neposredno mešalki ali prek vodje.
+  /// Nastavi parameter (fejder, mute …): neposredno mešalki ali prek vodje. Ustavi prehod na tem naslovu.
   void nastavi(String naslov, Object vrednost) {
+    _prehodi.remove(naslov)?.cancel();
+    _nastavi(naslov, vrednost);
+  }
+
+  void _nastavi(String naslov, Object vrednost) {
     stanje[naslov] = vrednost;
     notifyListeners();
     if (neposredno) {
@@ -297,14 +348,80 @@ class Mikser extends ChangeNotifier {
       return;
     }
     for (final k in razcleniXr(zapis)) {
-      if (k.idca > 0) {
-        nastaviIdca(k.idca, k.db);
-      } else if (k.preklop) {
-        preklopi(k.naslov);
-      } else if (k.vrednost case final v?) {
-        nastavi(k.naslov, v);
-      }
+      _izvedi(k);
     }
+  }
+
+  void _izvedi(KorakXr k) {
+    final cas = k.cas ?? Nastavitve.aplikacija.mikserPrehod;
+    if (k.idca > 0) {
+      final cilj = k.za != null ? (idca[k.idca] ?? 0) + k.za! : k.db;
+      _premakniIdca(k.idca, cilj, cas);
+    } else if (k.preklop) {
+      preklopi(k.naslov);
+    } else if (k.za case final za?) {
+      final f = (stanje[k.naslov] as num?)?.toDouble();
+      if (f == null) return;
+      final cilj = k.gain ? gainIzDb(dbIzGaina(f) + za) : (f <= 0 ? 0.0 : fejderIzDb(dbIzFejderja(f) + za));
+      _premakni(k.naslov, cilj, cas);
+    } else if (k.vrednost case final double v when k.zvezno) {
+      _premakni(k.naslov, v, cas);
+    } else if (k.vrednost case final v?) {
+      nastavi(k.naslov, v);
+    }
+  }
+
+  // ---------- Prehodi ----------
+
+  /// Tekoči prehodi po naslovih (iDCA: »idca1«); nov ukaz ali ročni premik ustavi starega.
+  final Map<String, Timer> _prehodi = {};
+  static const _korakPrehoda = Duration(milliseconds: 50);
+
+  /// Fejder (ali pošiljanje, gain) postopno premakne na [cilj] v [ms] milisekundah.
+  void _premakni(String naslov, double cilj, int ms) {
+    _prehodi.remove(naslov)?.cancel();
+    final zacetek = (stanje[naslov] as num?)?.toDouble();
+    final korakov = ms ~/ _korakPrehoda.inMilliseconds;
+    if (zacetek == null || korakov <= 1 || zacetek == cilj) {
+      _nastavi(naslov, cilj);
+      return;
+    }
+    var i = 0;
+    _prehodi[naslov] = Timer.periodic(_korakPrehoda, (t) {
+      i++;
+      if (i >= korakov) {
+        t.cancel();
+        _prehodi.remove(naslov);
+      }
+      _nastavi(naslov, i >= korakov ? cilj : zacetek + (cilj - zacetek) * i / korakov);
+    });
+  }
+
+  void _premakniIdca(int st, double cilj, int ms) {
+    final kljuc = 'idca$st';
+    _prehodi.remove(kljuc)?.cancel();
+    final zacetek = idca[st] ?? 0;
+    final korakov = ms ~/ _korakPrehoda.inMilliseconds;
+    if (korakov <= 1 || zacetek == cilj || !neposredno) {
+      nastaviIdca(st, cilj);
+      return;
+    }
+    var i = 0;
+    _prehodi[kljuc] = Timer.periodic(_korakPrehoda, (t) {
+      i++;
+      if (i >= korakov) {
+        t.cancel();
+        _prehodi.remove(kljuc);
+      }
+      nastaviIdca(st, i >= korakov ? cilj : zacetek + (cilj - zacetek) * i / korakov);
+    });
+  }
+
+  void _ustaviPrehode() {
+    for (final t in _prehodi.values) {
+      t.cancel();
+    }
+    _prehodi.clear();
   }
 
   /// Trak po imenu v ukazu: 1–16 (kanali), in (AUX vhod), fx1–fx4, aux1–aux6, lr ali ime kanala z mešalke.
@@ -337,7 +454,16 @@ class Mikser extends ChangeNotifier {
     return out;
   }
 
+  /// Relativna sprememba »+=5« ali »-=10« (dB); null, če ni relativna.
+  static double? _za(String s) {
+    final m = RegExp(r'^([+-])=\s*(\d+(?:[.,]\d+)?)').firstMatch(s.trim().toLowerCase());
+    if (m == null) return null;
+    final v = double.parse(m[2]!.replaceAll(',', '.'));
+    return m[1] == '-' ? -v : v;
+  }
+
   static double? _db(String s) {
+    if (s.contains('=')) return null;
     final t = s.toLowerCase().replaceAll('db', '').replaceAll('+', '').trim();
     if (t == '-inf' || t == 'off' || t == '−∞') return double.negativeInfinity;
     return double.tryParse(t.replaceAll(',', '.'));
@@ -352,6 +478,13 @@ class Mikser extends ChangeNotifier {
       if (s.toUpperCase().startsWith('XR ')) s = s.substring(3).trim();
       if (s.isEmpty) continue;
       final b = s.split(RegExp(r'\s+'));
+      // Čas prehoda na koncu: »2s«, »0.5s«, »0s« (takoj).
+      int? cas;
+      final c = RegExp(r'^(\d+(?:[.,]\d+)?)s$').firstMatch(b.last.toLowerCase());
+      if (c != null && b.length > 2) {
+        cas = (double.parse(c[1]!.replaceAll(',', '.')) * 1000).round();
+        b.removeLast();
+      }
       if (b.first.startsWith('/')) {
         if (b.length < 2) continue;
         final v = b.sublist(1).join(' ');
@@ -376,29 +509,42 @@ class Mikser extends ChangeNotifier {
             }
           }
         case 'fader':
+          final za = _za(b[2]);
           final db = _db(b[2]);
-          if (db == null) continue;
+          if (za == null && db == null) continue;
           for (final t in _trakovi(b[1])) {
-            out.add(KorakXr.nastavi(t.fejder, fejderIzDb(db)));
+            out.add(
+              za != null ? KorakXr.za(t.fejder, za, cas: cas) : KorakXr.nastavi(t.fejder, fejderIzDb(db!), cas: cas),
+            );
+          }
+        case 'gain':
+          final za = _za(b[2]);
+          final db = _db(b[2]);
+          if (za == null && (db == null || !db.isFinite)) continue;
+          for (final t in _trakovi(b[1])) {
+            final g = t.gain;
+            if (g == null) continue;
+            out.add(za != null ? KorakXr.za(g, za, cas: cas, gain: true) : KorakXr.nastavi(g, gainIzDb(db!), cas: cas));
           }
         case 'send' when b.length >= 4:
           final aux = int.tryParse(b[2].toLowerCase().replaceAll('aux', ''));
+          final za = _za(b[3]);
           final db = _db(b[3]);
-          if (aux == null || aux < 1 || aux > 6 || db == null) continue;
+          if (aux == null || aux < 1 || aux > 6 || (za == null && db == null)) continue;
           for (final t in _trakovi(b[1]).where((t) => t.jeVir)) {
-            out.add(KorakXr.nastavi(t.posiljanje(aux), fejderIzDb(db)));
+            final n = t.posiljanje(aux);
+            out.add(za != null ? KorakXr.za(n, za, cas: cas) : KorakXr.nastavi(n, fejderIzDb(db!), cas: cas));
           }
         case 'idca':
+          final za = _za(b[2]);
           final db = _db(b[2]);
-          if (db == null || !db.isFinite) continue;
-          if (b[1].toLowerCase() == 'all') {
-            for (var n = 1; n <= skupine.length; n++) {
-              out.add(KorakXr.idca(n, db));
-            }
-            continue;
+          if (za == null && (db == null || !db.isFinite)) continue;
+          final st = b[1].toLowerCase() == 'all'
+              ? [for (var n = 1; n <= skupine.length; n++) n]
+              : [?int.tryParse(b[1])].where((n) => n > 0);
+          for (final n in st) {
+            out.add(KorakXr.idca(n, db ?? 0, cas: cas, za: za));
           }
-          final n = int.tryParse(b[1]);
-          if (n != null && n > 0) out.add(KorakXr.idca(n, db));
       }
     }
     return out;
@@ -436,6 +582,84 @@ class Mikser extends ChangeNotifier {
 
   Map<String, double> get _idcaJson => {for (final e in idca.entries) '${e.key}': e.value};
 
+  // ---------- Intercom ----------
+
+  /// Na napravi z mešalko: kdo ima vklopljen intercom in vrednosti, ki so bile pred vklopom.
+  final Map<String, Map<String, Object>> _intercomi = {};
+
+  /// Kdo ima vklopljen intercom (na vseh napravah, za rdeč okvir).
+  List<String> govorijo = const [];
+
+  /// Ime člana na tej napravi; nastavi main.
+  String Function() mojeIme = () => '';
+
+  /// Razširi makre v ukaze XR; nastavi main.
+  String Function(String) razsiriXr = (z) => z;
+
+  String get _ime {
+    final i = mojeIme().trim();
+    return i.isEmpty ? 'Intercom' : i;
+  }
+
+  bool get mojIntercom => govorijo.contains(_ime);
+
+  /// Vklopi ali izklopi moj intercom (nožno stikalo, tipka, gesta).
+  void intercom() {
+    final on = !mojIntercom;
+    final z = razsiriXr(Nastavitve.aplikacija.intercomUkazi);
+    if (neposredno) {
+      _intercom(_ime, z, on);
+    } else {
+      vodji?.call({'akcija': 'intercom', 'ime': _ime, 'z': z, 'on': on});
+    }
+  }
+
+  void _intercom(String ime, String zapis, bool on) {
+    if (on) {
+      if (_intercomi.containsKey(ime)) return;
+      final koraki = razcleniXr(zapis);
+      final prej = <String, Object>{};
+      for (final k in koraki) {
+        if (k.idca > 0) {
+          prej.putIfAbsent('idca${k.idca}', () => idca[k.idca] ?? 0.0);
+        } else if (stanje[k.naslov] case final v?) {
+          prej.putIfAbsent(k.naslov, () => v);
+        }
+      }
+      _intercomi[ime] = prej;
+      koraki.forEach(_izvedi);
+    } else {
+      final prej = _intercomi.remove(ime);
+      if (prej == null) return;
+      final cas = Nastavitve.aplikacija.mikserPrehod;
+      for (final e in prej.entries) {
+        final st = e.key.startsWith('idca') ? int.tryParse(e.key.substring(4)) : null;
+        if (st != null) {
+          _premakniIdca(st, (e.value as num).toDouble(), cas);
+        } else if (e.value case final double v) {
+          _premakni(e.key, v, cas);
+        } else {
+          nastavi(e.key, e.value);
+        }
+      }
+    }
+    _posodobiGovorijo();
+  }
+
+  void _posodobiGovorijo() {
+    govorijo = List.unmodifiable(_intercomi.keys);
+    _zaObjavo['intercom'] = govorijo;
+    _objaviKasneje();
+    notifyListeners();
+  }
+
+  /// ŠPILEJ!!: vsi intercomi se izklopijo in vrednosti se vrnejo.
+  void izklopiIntercome() {
+    for (final ime in _intercomi.keys.toList()) {
+      _intercom(ime, '', false);
+    }
+  }
+
   // ---------- Špil ----------
 
   final Map<String, Object> _zaObjavo = {};
@@ -451,8 +675,15 @@ class Mikser extends ChangeNotifier {
       if (_zaObjavo.isEmpty) return;
       final n = Map.of(_zaObjavo)
         ..remove('povezan')
-        ..remove('idca');
-      vsem?.call({'vrsta': 'mikser', 'n': n, 'povezan': povezan, if (_zaObjavo.containsKey('idca')) 'idca': _idcaJson});
+        ..remove('idca')
+        ..remove('intercom');
+      vsem?.call({
+        'vrsta': 'mikser',
+        'n': n,
+        'povezan': povezan,
+        if (_zaObjavo.containsKey('idca')) 'idca': _idcaJson,
+        if (_zaObjavo.containsKey('intercom')) 'intercom': govorijo,
+      });
       _zaObjavo.clear();
     });
   }
@@ -466,6 +697,7 @@ class Mikser extends ChangeNotifier {
       'povezan': povezan,
       'neposredno': neposredno,
       'idca': _idcaJson,
+      'intercom': govorijo,
       'skupine': [for (final s in Nastavitve.aplikacija.mikserSkupine) s.vJson()],
     });
   }
@@ -491,6 +723,7 @@ class Mikser extends ChangeNotifier {
       }
     }
     if (j['povezan'] is bool) povezan = j['povezan'] as bool;
+    if (j['intercom'] case final List g) govorijo = List.unmodifiable(g.map((e) => e.toString()));
     if (j['idca'] case final Map m) {
       idca
         ..clear()
@@ -523,6 +756,12 @@ class Mikser extends ChangeNotifier {
         } else {
           vsem?.call({'vrsta': 'mikserUkaz', ...u});
         }
+      case 'intercom':
+        if (neposredno) {
+          _intercom(u['ime']?.toString() ?? 'Intercom', u['z']?.toString() ?? '', u['on'] == true);
+        } else {
+          vsem?.call({'vrsta': 'mikserUkaz', ...u});
+        }
       case 'idca':
         final st = (u['st'] as num?)?.toInt() ?? 0;
         final db = (u['db'] as num?)?.toDouble() ?? 0;
@@ -551,6 +790,7 @@ class Mikser extends ChangeNotifier {
       povezan = false;
       stanje.clear();
       idca.clear();
+      govorijo = const [];
       _skupineOdVodje = const [];
     }
     notifyListeners();

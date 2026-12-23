@@ -68,11 +68,12 @@ class MikserOkno extends StatelessWidget {
         for (final t in viri) _TrakMesalke(trak: t, aux: pogled),
         _TrakMesalke(trak: glavni, aux: 0, glavni: true),
       ];
-      final sporocilo = !m.vidno && n.mikserIp.isEmpty
-          ? 'Mešalka ni povezana. Na vodji vpiši naslov IP v Nastavitve → Mešalka XR18.'
-          : !m.povezan
-          ? 'Ni povezave z XR18${m.napaka != null ? ': ${m.napaka}' : ''}'
-          : null;
+      // Brez mešalke je okno sivo in zaklenjeno, da se nič ne pošlje na slepo.
+      final sporocilo = m.povezan
+          ? null
+          : !m.vidno && n.mikserIp.isEmpty
+          ? 'Ni povezano: na vodji vpiši naslov IP v Nastavitve → Mešalka XR18'
+          : 'Ni povezave z XR18${m.napaka != null ? ': ${m.napaka}' : ''}';
       return Material(
         key: const ValueKey('mikser-okno'),
         elevation: 8,
@@ -129,8 +130,9 @@ class MikserOkno extends StatelessWidget {
               ),
             Expanded(
               child: Opacity(
-                opacity: m.povezan ? 1 : 0.45,
+                opacity: m.povezan ? 1 : 0.4,
                 child: ListView(
+                  // Pomikanje deluje tudi brez povezave, fejderji in gumbi pa ne.
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                   children: trakovi,
@@ -157,6 +159,7 @@ class _TrakMesalke extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = Mikser.aplikacija;
+    final aktivno = m.povezan;
     final naslov = trak.fejderZa(aux);
     final f = m.fejder(naslov);
     final vklop = m.vklopljen(trak.vklop);
@@ -171,17 +174,17 @@ class _TrakMesalke extends StatelessWidget {
         kljuc: 'fejder-${trak.id}',
         vrednost: f,
         barva: barva,
-        onChanged: (v) => m.nastavi(naslov, v),
+        onChanged: aktivno ? (v) => m.nastavi(naslov, v) : null,
         privzeto: 0.75,
       ),
-      vrednost: dbBesedilo(dbIzFejderja(f)),
+      vrednost: aktivno ? dbBesedilo(dbIzFejderja(f)) : '—',
       gumbi: [
         _Gumb(
           kljuc: 'mute-${trak.id}',
           napis: 'M',
           vklopljen: !vklop,
           barva: Colors.red,
-          onTap: () => m.preklopi(trak.vklop),
+          onTap: aktivno ? () => m.preklopi(trak.vklop) : null,
         ),
         if (aux == 0 && trak.jeVir)
           _Gumb(
@@ -189,7 +192,7 @@ class _TrakMesalke extends StatelessWidget {
             napis: 'LR',
             vklopljen: m.vklopljen(trak.lr),
             barva: Colors.green,
-            onTap: () => m.preklopi(trak.lr),
+            onTap: aktivno ? () => m.preklopi(trak.lr) : null,
           )
         else
           SizedBox(height: tema.visualDensity == VisualDensity.compact ? 28 : 32),
@@ -219,7 +222,7 @@ class _TrakIdca extends StatelessWidget {
         vrednost: fejderIzDb(db),
         barva: barva,
         najmanj: fejderIzDb(-30),
-        onChanged: (v) => m.nastaviIdca(st, (dbIzFejderja(v) * 2).roundToDouble() / 2),
+        onChanged: m.povezan ? (v) => m.nastaviIdca(st, (dbIzFejderja(v) * 2).roundToDouble() / 2) : null,
         privzeto: 0.75,
       ),
       vrednost: db == 0 ? '0 dB' : dbBesedilo(db),
@@ -341,7 +344,7 @@ class _Fejder extends StatefulWidget {
   final String kljuc;
   final double vrednost;
   final Color barva;
-  final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChanged;
   final double privzeto;
   final double najmanj;
 
@@ -359,16 +362,19 @@ class _FejderState extends State<_Fejder> {
       final visina = (meje.maxHeight - 2 * rob).clamp(1.0, double.infinity);
       final v = _vlecem ?? widget.vrednost;
       final tema = Theme.of(context);
+      final ob = widget.onChanged;
       return GestureDetector(
         key: ValueKey(widget.kljuc),
         behavior: HitTestBehavior.opaque,
-        onDoubleTap: () => widget.onChanged(widget.privzeto),
-        onVerticalDragStart: (_) => setState(() => _vlecem = widget.vrednost),
-        onVerticalDragUpdate: (d) {
-          final nov = ((_vlecem ?? widget.vrednost) - d.delta.dy / visina).clamp(widget.najmanj, 1.0);
-          setState(() => _vlecem = nov);
-          widget.onChanged(nov);
-        },
+        onDoubleTap: ob == null ? null : () => ob(widget.privzeto),
+        onVerticalDragStart: ob == null ? null : (_) => setState(() => _vlecem = widget.vrednost),
+        onVerticalDragUpdate: ob == null
+            ? null
+            : (d) {
+                final nov = ((_vlecem ?? widget.vrednost) - d.delta.dy / visina).clamp(widget.najmanj, 1.0);
+                setState(() => _vlecem = nov);
+                ob(nov);
+              },
         onVerticalDragEnd: (_) => setState(() => _vlecem = null),
         onVerticalDragCancel: () => setState(() => _vlecem = null),
         child: CustomPaint(

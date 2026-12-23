@@ -429,7 +429,8 @@ enum DejanjeMidi {
   fx6('FX gumb 6', 0, 6),
   fx7('FX gumb 7', 0, 7),
   fx8('FX gumb 8', 0, 8),
-  fxUstavi('FX: ustavi vse');
+  fxUstavi('FX: ustavi vse'),
+  intercom('Intercom vklop/izklop');
 
   const DejanjeMidi(this.oznaka, [this.gumb = 0, this.fx = 0]);
   final String oznaka;

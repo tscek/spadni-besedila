@@ -14,6 +14,7 @@ import 'spil/spil.dart';
 import 'efekti.dart';
 import 'uvodi.dart';
 import 'zvok_spila.dart';
+import 'zasloni/intercom_okvir.dart';
 import 'zasloni/nadzorna_plosca.dart';
 import 'zasloni/ohranjevalnik.dart';
 import 'zasloni/pesem_zaslon.dart';
@@ -74,6 +75,20 @@ Future<void> main(List<String> argumenti) async {
   Mikser.aplikacija.smeNeposredno = () =>
       !Config.prekoVodje && (spil.vloga != VlogaSpila.sledilec || Nastavitve.aplikacija.mikserTu);
   Midi.aplikacija.xr = (zapis, samodejno) => Mikser.aplikacija.izvediZapis(zapis, samodejno: samodejno);
+  Mikser.aplikacija
+    ..mojeIme = (() => baza.imeClana)
+    ..razsiriXr = ((z) => [
+      for (final u in baza.midi.razsiri(z))
+        if (u.ukaz.xr case final x?) x,
+    ].join('; '));
+  Midi.aplikacija.intercom = Mikser.aplikacija.intercom;
+  // ŠPILEJ!!: intercomi se izklopijo, da noben mikrofon ne ostane brez ozvočenja.
+  var bilaPavza = Runda.aplikacija.pavza;
+  Runda.aplikacija.addListener(() {
+    final p = Runda.aplikacija.pavza;
+    if (p == false && bilaPavza != false) Mikser.aplikacija.izklopiIntercome();
+    bilaPavza = p;
+  });
   void preveriMikser() => Mikser.aplikacija.preveri().ignore();
   spil.addListener(preveriMikser);
   Nastavitve.aplikacija.addListener(preveriMikser);
@@ -331,7 +346,12 @@ class SpadniBesedila extends StatelessWidget {
       title: 'Špadni besedila',
       debugShowCheckedModeBanner: false,
       // Ob PAVZI ohranjevalnik zaslona z uro in nastopom čez vse zaslone.
-      builder: (context, child) => Ohranjevalnik(baza: baza, child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => Stack(
+        children: [
+          Ohranjevalnik(baza: baza, child: child ?? const SizedBox.shrink()),
+          const Positioned.fill(child: IntercomOkvir()),
+        ],
+      ),
       themeMode: Nastavitve.aplikacija.svetlaTema ? ThemeMode.light : ThemeMode.dark,
       theme: _tema(Brightness.light),
       darkTheme: _tema(Brightness.dark),
