@@ -38,6 +38,8 @@ class _Deck implements PredvajalnikGlasbe {
   @override
   Stream<void> get tisina => tis.stream;
   @override
+  Stream<String> get napake => const Stream.empty();
+  @override
   Future<void> nastavi({required String izhod, required bool mono, required bool izenaci}) async {}
   @override
   Future<List<IzhodZvoka>> izhodi() async => const [];

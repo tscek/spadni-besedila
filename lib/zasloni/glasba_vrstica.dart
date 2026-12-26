@@ -42,6 +42,14 @@ class GlasbaVrstica extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: b, fontWeight: FontWeight.bold),
                       ),
+                      if (g.napaka != null && g.tu)
+                        Text(
+                          g.napaka!,
+                          key: const ValueKey('glasba-napaka'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                        ),
                       if (g.naslednja != null)
                         Text(
                           'Naslednja: ${g.naslednja}',

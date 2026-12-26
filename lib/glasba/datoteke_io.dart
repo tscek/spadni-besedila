@@ -43,12 +43,33 @@ class PredvajalnikGlasbeMediaKit implements PredvajalnikGlasbe {
     final p = mk.Player(configuration: const mk.PlayerConfiguration(logLevel: mk.MPVLogLevel.info));
     _log = p.stream.log.listen((l) {
       if (l.text.contains('silence_start')) _tisina.add(null);
+      final pomembno =
+          l.level == 'error' ||
+          l.level == 'fatal' ||
+          (l.level == 'warn' && RegExp(r'^(ao|af|lavfi)').hasMatch(l.prefix));
+      if (!pomembno) return;
+      _napake.add('${l.prefix}: ${l.text.trim()}');
+      // Če filtri (mono, izenačenje) v tej različici mpv ne delujejo, raje predvajaj brez njih kot tiho.
+      final filter = l.prefix.startsWith('af') || l.prefix.startsWith('lavfi') || l.text.contains('filter');
+      if (filter && !_brezFiltrov) {
+        _brezFiltrov = true;
+        final pl = p.platform;
+        if (pl is mk.NativePlayer) {
+          pl.setProperty('af', '').then((_) {
+            _napake.add('Filtri mono in izenačene glasnosti tu ne delujejo; glasba gre brez njih (${l.text.trim()}).');
+          }).ignore();
+        }
+      }
     });
+    _napaka = p.stream.error.listen(_napake.add);
     return p;
   }();
 
   final _tisina = StreamController<void>.broadcast();
+  final _napake = StreamController<String>.broadcast();
+  bool _brezFiltrov = false;
   StreamSubscription<mk.PlayerLog>? _log;
+  StreamSubscription<String>? _napaka;
 
   @override
   Future<Duration?> odpri(String pot) async {
@@ -84,10 +105,14 @@ class PredvajalnikGlasbeMediaKit implements PredvajalnikGlasbe {
   Stream<void> get tisina => _tisina.stream;
 
   @override
+  Stream<String> get napake => _napake.stream;
+
+  @override
   Future<void> nastavi({required String izhod, required bool mono, required bool izenaci}) async {
     final p = _p;
-    final n = p.state.audioDevices.where((d) => d.name == izhod).firstOrNull;
-    await p.setAudioDevice(n ?? mk.AudioDevice.auto());
+    // Seznam naprav v novem predvajalniku še ni prebran, zato izhod nastavi kar po imenu (sicer bi šel na privzetega).
+    await p.setAudioDevice(izhod.isEmpty ? mk.AudioDevice.auto() : mk.AudioDevice(izhod, ''));
+    if (_brezFiltrov) return;
     final filtri = [
       if (mono) 'lavfi=[pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1]',
       if (izenaci) 'lavfi=[dynaudnorm=f=100:g=11:p=0.9:m=8]',
@@ -121,6 +146,7 @@ class PredvajalnikGlasbeMediaKit implements PredvajalnikGlasbe {
   @override
   void zapri() {
     _log?.cancel();
+    _napaka?.cancel();
     _p.dispose();
   }
 }

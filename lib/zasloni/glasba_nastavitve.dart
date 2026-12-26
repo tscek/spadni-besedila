@@ -69,7 +69,7 @@ class _GlasbaNastavitveZaslonState extends State<GlasbaNastavitveZaslon> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Glasba med pavzami')),
     body: ListenableBuilder(
-      listenable: Nastavitve.aplikacija,
+      listenable: Listenable.merge([Nastavitve.aplikacija, Glasba.aplikacija]),
       builder: (context, _) {
         final n = Nastavitve.aplikacija;
         final g = Glasba.aplikacija;
@@ -89,6 +89,12 @@ class _GlasbaNastavitveZaslonState extends State<GlasbaNastavitveZaslon> {
               onChanged: mozno ? n.nastaviGlasbaTu : null,
             ),
             if (mozno) ...[
+              if (g.napaka != null)
+                ListTile(
+                  leading: const Icon(Icons.error_outline, color: Colors.redAccent),
+                  title: const Text('Zadnja napaka predvajalnika'),
+                  subtitle: SelectableText(g.napaka!),
+                ),
               ListTile(
                 title: const Text('Zvočni izhod'),
                 trailing: DropdownButton<String>(

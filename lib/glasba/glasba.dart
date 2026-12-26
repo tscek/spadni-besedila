@@ -155,6 +155,10 @@ class Glasba extends ChangeNotifier {
   List<String> _vrsta = [];
   final List<String> _zgodovina = [];
 
+  /// Zadnja napaka predvajalnika na tej napravi (za diagnostiko v nastavitvah in v oknu pavze).
+  String? napaka;
+  Timer? _straza;
+
   PredvajalnikGlasbe _d(int i) => _deck[i] ??= _novDeck(i);
 
   PredvajalnikGlasbe _novDeck(int i) {
@@ -165,6 +169,10 @@ class Glasba extends ChangeNotifier {
       p.pozicija.listen((pos) => _obPoziciji(i, pos)),
       p.konec.listen((_) => _obKoncu(i)),
       p.tisina.listen((_) => _obTisini(i)),
+      p.napake.listen((s) {
+        napaka = s;
+        notifyListeners();
+      }),
     ]);
     return p;
   }
@@ -290,9 +298,18 @@ class Glasba extends ChangeNotifier {
     final novo = _pot == null || xf <= 0 ? _a : 1 - _a;
     final d = _d(novo);
     _faktor[novo] = xf > 0 && _pot != null ? 0 : 1;
+    napaka = null;
     final trajanje = await d.odpri(pot);
     await d.glasnost(glasnost * _faktor[novo]);
     await d.predvajaj();
+    // Če se čas pesmi ne premakne, zvok ne gre nikamor (izhod, datoteka): pokaži, namesto da je tiho.
+    _straza?.cancel();
+    _straza = Timer(const Duration(seconds: 4), () {
+      if (igra && _pot == pot && pozicija == Duration.zero && napaka == null) {
+        napaka = 'Pesem stoji: predvajalnik se ne premakne naprej (preveri zvočni izhod).';
+        notifyListeners();
+      }
+    });
     _trajanje = trajanje ?? Duration.zero;
     pozicija = Duration.zero;
     _pot = pot;
@@ -675,6 +692,7 @@ class Glasba extends ChangeNotifier {
   @override
   void dispose() {
     _xf?.cancel();
+    _straza?.cancel();
     _rampa?.cancel();
     _porocaj?.cancel();
     for (final n in _narocnine) {

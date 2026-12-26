@@ -18,6 +18,9 @@ abstract class PredvajalnikGlasbe {
   /// Tišina (vsaj 1 s) med predvajanjem: na koncu pesmi se crossfade začne prej.
   Stream<void> get tisina;
 
+  /// Napake predvajalnika (izhod, datoteka, filtri) v berljivi obliki.
+  Stream<String> get napake;
+
   Future<void> nastavi({required String izhod, required bool mono, required bool izenaci});
   Future<List<IzhodZvoka>> izhodi();
   void zapri();

@@ -147,8 +147,8 @@ class PredvajalnikMediaKit implements PredvajalnikZvoka {
   @override
   Future<void> nastaviIzhod(String id) async {
     final p = _pl;
-    final n = p.state.audioDevices.where((d) => d.name == id).firstOrNull;
-    await p.setAudioDevice(n ?? mk.AudioDevice.auto());
+    // Po imenu, tudi če seznam naprav še ni prebran (sicer bi šel zvok na privzeti izhod).
+    await p.setAudioDevice(id.isEmpty || id == 'auto' ? mk.AudioDevice.auto() : mk.AudioDevice(id, ''));
   }
 
   @override
