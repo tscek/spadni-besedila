@@ -11,9 +11,11 @@ import 'package:spadni_besedila/midi/ukazi.dart';
 import 'package:spadni_besedila/mikser/idca.dart';
 import 'package:spadni_besedila/mikser/mikser.dart';
 import 'package:spadni_besedila/mikser/osc.dart';
+import 'package:spadni_besedila/mikser/pogled.dart';
 import 'package:spadni_besedila/mikser/prenos.dart';
 import 'package:spadni_besedila/nastavitve.dart';
 import 'package:spadni_besedila/zasloni/intercom_okvir.dart';
+import 'package:spadni_besedila/zasloni/mikser_nastavitve.dart';
 import 'package:spadni_besedila/zasloni/mikser_okno.dart';
 import 'package:spadni_besedila/zasloni/sestavi_xr.dart';
 
@@ -199,6 +201,85 @@ void main() {
     expect(dbIzFejderja(sim.stanje['/ch/02/mix/fader'] as double), closeTo(-8, 0.15));
   });
 
+  test('iDCA kot v Mixing Stationu: razmerja ob robu, −∞ in nazaj, mute vseh', () async {
+    await Nastavitve.aplikacija.nastaviMikserSkupine([
+      const Idca(ime: 'Vokala', trakovi: ['ch01', 'ch02']),
+    ]);
+    final (m, sim) = await _povezan();
+    addTearDown(m.odklopi);
+    double db(String n) => dbIzFejderja(sim.stanje[n] as double);
+    m.nastavi('/ch/01/mix/fader', fejderIzDb(5));
+    m.nastavi('/ch/02/mix/fader', fejderIzDb(-10));
+    m.nastaviIdca(1, 10); // ch01 se ustavi na +10, ch02 gre na 0
+    expect(db('/ch/01/mix/fader'), closeTo(10, 0.1));
+    expect(db('/ch/02/mix/fader'), closeTo(0, 0.1));
+    m.nastaviIdca(1, 0); // razmerje ostane: +5 in −10
+    expect(db('/ch/01/mix/fader'), closeTo(5, 0.15));
+    expect(db('/ch/02/mix/fader'), closeTo(-10, 0.15));
+    m.nastaviIdca(1, -90);
+    expect(sim.stanje['/ch/01/mix/fader'], 0.0);
+    expect(sim.stanje['/ch/02/mix/fader'], 0.0);
+    m.nastaviIdca(1, 0);
+    expect(db('/ch/01/mix/fader'), closeTo(5, 0.15));
+    expect(db('/ch/02/mix/fader'), closeTo(-10, 0.15));
+    m.izvediZapis('XR idca 1 -inf');
+    expect(m.idca[1], -90);
+    m.nastaviIdca(1, 0);
+
+    expect(m.idcaUtisan(1), isFalse);
+    m.preklopiMuteIdca(1);
+    expect(sim.stanje['/ch/01/mix/on'], 0);
+    expect(sim.stanje['/ch/02/mix/on'], 0);
+    expect(m.idcaUtisan(1), isTrue);
+    m.preklopiMuteIdca(1);
+    expect(sim.stanje['/ch/02/mix/on'], 1);
+  });
+
+  test('zavihki: privzeti iz starih nastavitev (izbrani trakovi, samo moj AUX)', () async {
+    SharedPreferences.setMockInitialValues({
+      'mikser_trakovi': ['ch03', 'ch01'],
+      'mikser_aux': 3,
+      'mikser_samo_aux': true,
+      'mikser_skupine': jsonEncode([
+        {
+          'ime': 'V',
+          'cilj': 'aux3',
+          't': ['ch01'],
+        },
+      ]),
+    });
+    final n = Nastavitve();
+    await n.nalozi();
+    expect(n.mikserPogledi.first.id, 'aux3');
+    expect(n.mikserPogledi.first.trakovi, ['idca1', 'ch03', 'ch01', 'bus3']);
+    expect(n.mikserPogledi.where((p) => p.viden).map((p) => p.id), ['aux3']);
+    await n.nastaviMikserPoglede([...n.mikserPogledi, const PogledMikserja(id: 'x', ime: 'Moj', aux: 3)]);
+    final n2 = Nastavitve();
+    await n2.nalozi();
+    expect(n2.mikserPogledi.last.ime, 'Moj');
+    expect(n2.mikserPogledi.last.aux, 3);
+  });
+
+  testWidgets('nastavitve: nov zavihek s trakovi, širina', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: MikserNastavitveZaslon()));
+    expect(find.byKey(const ValueKey('mikser-samo-aux')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('pogled-dodaj')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('pogled-ime')), 'In-ear');
+    await tester.tap(find.byKey(const ValueKey('pogled-dodaj-ch02')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('pogled-dodaj-ch01')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('pogled-shrani')));
+    await tester.pumpAndSettle();
+    final p = Nastavitve.aplikacija.mikserPogledi.last;
+    expect(p.ime, 'In-ear');
+    expect(p.trakovi, ['ch02', 'ch01']);
+    expect(find.text('In-ear'), findsOneWidget);
+  });
+
   test('sledilec: stanje od vodje, spremembe gredo vodji; samodejni ukazi samo pri vodji', () async {
     final (vodja, sim) = await _povezan();
     addTearDown(vodja.odklopi);
@@ -243,7 +324,7 @@ void main() {
     expect(klici, [('XR mix 1-4 off', false), ('XR mute 2 on', true)]);
   });
 
-  testWidgets('okno mešalke: imena, mute, mix on, pogled AUX in samo moj AUX', (tester) async {
+  testWidgets('okno mešalke: imena, mute, mix on, zavihek AUX, svoj zavihek in fit', (tester) async {
     late Mikser m;
     late SimXr sim;
     await tester.runAsync(() async => (m, sim) = await _povezan());
@@ -263,7 +344,12 @@ void main() {
     expect(sim.stanje['/ch/01/mix/lr'], 0);
 
     // Vlečenje fejderja premakne pošiljanje na izbrani AUX (dotik sam ne).
-    await tester.tap(find.byKey(const ValueKey('mikser-pogled-2')));
+    // Mix on je zgoraj, mute spodaj.
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('lr-ch01'))).dy,
+      lessThan(tester.getCenter(find.byKey(const ValueKey('mute-ch01'))).dy - 100),
+    );
+    await tester.tap(find.byKey(const ValueKey('mikser-pogled-aux2')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('fejder-ch01')));
     await tester.pump(const Duration(milliseconds: 400));
@@ -273,13 +359,29 @@ void main() {
     expect(sim.nastavljeno.where((o) => o.naslov == '/ch/01/mix/02/level'), isNotEmpty);
     expect(find.byKey(const ValueKey('lr-ch01')), findsNothing);
 
+    // Svoj zavihek: trakovi v izbranem vrstnem redu (tudi FX send in master), drugi zavihki skriti, fit.
     await tester.runAsync(() async {
-      await Nastavitve.aplikacija.nastaviMikserAux(3);
-      await Nastavitve.aplikacija.nastaviMikserSamoAux(true);
+      final n = Nastavitve.aplikacija;
+      await n.nastaviMikserPoglede([
+        for (final p in n.mikserPogledi) p.kopija(viden: false),
+        const PogledMikserja(id: 'urg', ime: 'Urgentno', trakovi: ['ch05', 'fx1', 'fxs1', 'lr']),
+      ]);
+      await n.nastaviMikserSirino(-1);
     });
     await tester.pump();
-    expect(find.text('Moj AUX 3'), findsOneWidget);
-    expect(find.byKey(const ValueKey('mikser-pogled-0')), findsNothing);
+    expect(find.text('Urgentno'), findsOneWidget);
+    expect(find.byKey(const ValueKey('mikser-pogled-lr')), findsNothing);
+    final x = [
+      for (final id in ['ch05', 'fx1', 'fxs1', 'lr']) tester.getCenter(find.byKey(ValueKey('trak-$id'))).dx,
+    ];
+    expect(x, orderedEquals([...x]..sort()));
+    expect(find.byKey(const ValueKey('trak-ch01')), findsNothing);
+    // Fit: vsi štirje trakovi so na zaslonu (800 px).
+    expect(x.last, lessThan(800));
+    expect(tester.getSize(find.byKey(const ValueKey('trak-ch05'))).width, greaterThan(150));
+    expect(find.byKey(const ValueKey('lr-fxs1')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('mute-fxs1')));
+    expect(sim.stanje['/fxsend/1/mix/on'], 0);
     await tester.runAsync(m.odklopi);
     await tester.pump(const Duration(seconds: 1));
     MikserPrikaz.pogled.value = null;

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'midi/ukazi.dart';
 import 'mikser/idca.dart';
+import 'mikser/pogled.dart';
 import 'models.dart';
 
 /// Gumbi in prikazi v orodnih vrsticah pri pesmi.
@@ -214,6 +215,8 @@ class Nastavitve extends ChangeNotifier {
   static const _mikserSamoAux = 'mikser_samo_aux';
   static const _mikserSkupine = 'mikser_skupine';
   static const _mikserPrehod = 'mikser_prehod';
+  static const _mikserPogledi = 'mikser_pogledi';
+  static const _mikserSirina = 'mikser_sirina';
   static const _intercom = 'mikser_intercom';
   static const _glasbaTu = 'glasba_tu';
   static const _glasbaIzhod = 'glasba_izhod';
@@ -383,6 +386,18 @@ class Nastavitve extends ChangeNotifier {
 
   /// Čas prehoda fejderjev in iDCA v ukazih XR (ms); 0 = takoj.
   int mikserPrehod = 1000;
+
+  /// Zavihki v oknu mešalke (LR, AUX 1–6 in svoji), vsak s trakovi v svojem vrstnem redu.
+  List<PogledMikserja> mikserPogledi = PogledMikserja.privzeti();
+
+  /// Širina trakov v oknu mešalke: 0 = običajna, -1 = vsi na zaslon (fit), N = N trakov na zaslon.
+  int mikserSirina = 0;
+
+  Future<void> nastaviMikserPoglede(List<PogledMikserja> v) => _nastavi(
+    () => mikserPogledi = List.unmodifiable(v),
+    (p) => p.setString(_mikserPogledi, jsonEncode([for (final x in v) x.vJson()])),
+  );
+  Future<void> nastaviMikserSirino(int v) => _nastavi(() => mikserSirina = v, (p) => p.setInt(_mikserSirina, v));
 
   /// Ukazi XR (ali makri) za moj intercom: ob vklopu se izvedejo, ob izklopu se vrednosti vrnejo.
   String intercomUkazi = '';
@@ -575,6 +590,27 @@ class Nastavitve extends ChangeNotifier {
     } catch (_) {
       mikserSkupine = const [];
     }
+    mikserSirina = p.getInt(_mikserSirina) ?? d.mikserSirina;
+    final pogledi = p.getString(_mikserPogledi);
+    List<PogledMikserja>? prebrani;
+    try {
+      if (pogledi != null) {
+        prebrani = [
+          for (final x in jsonDecode(pogledi) as List)
+            if (x is Map) PogledMikserja.izJson(x.cast<String, dynamic>()),
+        ];
+      }
+    } catch (_) {
+      prebrani = null;
+    }
+    mikserPogledi =
+        prebrani ??
+        PogledMikserja.privzeti(
+          izbrani: mikserTrakovi,
+          skupine: mikserSkupine,
+          mojAux: mikserAux,
+          samoMoj: mikserSamoAux,
+        );
     izhodEfektov = p.getString(_izhodEfektov) ?? d.izhodEfektov;
     playbackMedFx = (p.getInt(_playbackMedFx) ?? d.playbackMedFx).clamp(0, 100);
     List<T>? seznam<T extends Enum>(String kljuc, List<T> vrednosti) {

@@ -26,6 +26,7 @@ String zetonTraku(Trak t) => switch (t.vrsta) {
   VrstaTraku.fx => 'fx${t.st}',
   VrstaTraku.aux => 'aux${t.st}',
   VrstaTraku.lr => 'lr',
+  VrstaTraku.fxSend => 'fxs${t.st}',
 };
 
 /// Sestavi ukaz za mešalko brez tipkanja: vrsta, trakovi, vrednost in čas prehoda. Vrne zapis »XR …«.

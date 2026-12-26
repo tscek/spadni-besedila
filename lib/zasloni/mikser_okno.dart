@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../mikser/idca.dart';
 import '../mikser/mikser.dart';
 import '../mikser/osc.dart';
+import '../mikser/pogled.dart';
 import '../nastavitve.dart';
 import 'fx_panel.dart';
 
@@ -10,8 +11,8 @@ import 'fx_panel.dart';
 abstract final class MikserPrikaz {
   static final odprt = ValueNotifier(false);
 
-  /// Izbran pogled: 0 = glavni mix (LR), 1–6 = AUX; null = kot v nastavitvah (moj AUX).
-  static final pogled = ValueNotifier<int?>(null);
+  /// Izbran zavihek (ID); null = prvi viden zavihek.
+  static final pogled = ValueNotifier<String?>(null);
 }
 
 /// Gumb mešalke v orodni vrstici: odpre ali zapre okno s fejderji.
@@ -43,7 +44,7 @@ class MikserGumb extends StatelessWidget {
   );
 }
 
-/// Okno mešalke: trakovi s fejderji (glavni mix ali AUX), mute in »mix on«; vrstica se pomika levo-desno.
+/// Okno mešalke: zavihki (LR, AUX, svoji) s trakovi v izbranem vrstnem redu; vrstica se pomika levo-desno.
 class MikserOkno extends StatelessWidget {
   const MikserOkno({super.key});
 
@@ -54,25 +55,30 @@ class MikserOkno extends StatelessWidget {
       final m = Mikser.aplikacija;
       final n = Nastavitve.aplikacija;
       final tema = Theme.of(context);
-      final mojAux = n.mikserAux;
-      final pogled = n.mikserSamoAux && mojAux > 0 ? mojAux : (MikserPrikaz.pogled.value ?? mojAux);
-      final izbrani = n.mikserTrakovi.toSet();
-      final viri = [
-        for (final t in Trak.viri)
-          if (izbrani.isEmpty || izbrani.contains(t.id)) t,
+      final vidni = [
+        for (final p in n.mikserPogledi)
+          if (p.viden) p,
       ];
-      final glavni = pogled == 0 ? Trak.glavni : Trak.aux(pogled);
+      final pogled =
+          vidni.where((p) => p.id == MikserPrikaz.pogled.value).firstOrNull ??
+          vidni.firstOrNull ??
+          const PogledMikserja(id: 'lr');
       final skupine = m.skupine;
-      final trakovi = <Widget>[
-        for (var i = 0; i < skupine.length; i++) _TrakIdca(st: i + 1, skupina: skupine[i]),
-        for (final t in viri) _TrakMesalke(trak: t, aux: pogled),
-        _TrakMesalke(trak: glavni, aux: 0, glavni: true),
+      final trakovi = <({String id, Widget Function(double sirina) gradnik})>[
+        for (final id in pogled.trakovi)
+          if (PogledMikserja.stIdca(id) case final st?)
+            if (st >= 1 && st <= skupine.length)
+              (id: id, gradnik: (s) => _TrakIdca(st: st, skupina: skupine[st - 1], sirina: s))
+            else
+              ...[]
+          else if (Trak.zId(id) case final t?)
+            (id: id, gradnik: (s) => _TrakMesalke(trak: t, aux: pogled.aux, glavni: !t.jeVir, sirina: s)),
       ];
       // Brez mešalke je okno sivo in zaklenjeno, da se nič ne pošlje na slepo.
       final sporocilo = m.povezan
           ? null
           : !m.vidno && n.mikserIp.isEmpty
-          ? 'Ni povezano: na vodji vpiši naslov IP v Nastavitve → Mešalka XR18'
+          ? 'Ni povezano: na vodji vpiši naslov IP v Nastavitve → Naprave → Mešalka XR18'
           : 'Ni povezave z XR18${m.napaka != null ? ': ${m.napaka}' : ''}';
       return Material(
         key: const ValueKey('mikser-okno'),
@@ -90,21 +96,21 @@ class MikserOkno extends StatelessWidget {
                   Text('XR18', style: tema.textTheme.titleSmall),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: n.mikserSamoAux && mojAux > 0
-                        ? Text('Moj AUX $mojAux', style: tema.textTheme.labelLarge)
+                    child: vidni.length <= 1
+                        ? Text(imePogleda(pogled), style: tema.textTheme.labelLarge)
                         : SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(
                               children: [
-                                for (var a = 0; a <= 6; a++)
+                                for (final p in vidni)
                                   Padding(
                                     padding: const EdgeInsets.only(right: 4),
                                     child: ChoiceChip(
-                                      key: ValueKey('mikser-pogled-$a'),
+                                      key: ValueKey('mikser-pogled-${p.id}'),
                                       visualDensity: VisualDensity.compact,
-                                      label: Text(a == 0 ? 'LR' : m.ime(Trak.aux(a))),
-                                      selected: pogled == a,
-                                      onSelected: (_) => MikserPrikaz.pogled.value = a,
+                                      label: Text(imePogleda(p)),
+                                      selected: p.id == pogled.id,
+                                      onSelected: (_) => MikserPrikaz.pogled.value = p.id,
                                     ),
                                   ),
                               ],
@@ -131,12 +137,27 @@ class MikserOkno extends StatelessWidget {
             Expanded(
               child: Opacity(
                 opacity: m.povezan ? 1 : 0.4,
-                child: ListView(
-                  // Pomikanje deluje tudi brez povezave, fejderji in gumbi pa ne.
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                  children: trakovi,
-                ),
+                child: trakovi.isEmpty
+                    ? const Center(child: Text('Ta zavihek nima trakov (Nastavitve → Naprave → Mešalka XR18)'))
+                    : LayoutBuilder(
+                        builder: (context, meje) {
+                          const rob = 8.0;
+                          final na = n.mikserSirina;
+                          final prostor = meje.maxWidth - 2 * rob;
+                          final sirina = switch (na) {
+                            -1 => prostor / trakovi.length,
+                            > 0 => prostor / na,
+                            _ => 74.0,
+                          }.clamp(30.0, 200.0);
+                          return ListView(
+                            // Pomikanje deluje tudi brez povezave, fejderji in gumbi pa ne.
+                            key: ValueKey('mikser-trakovi-${pogled.id}'),
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.fromLTRB(rob, 4, rob, 8),
+                            children: [for (final t in trakovi) t.gradnik(sirina)],
+                          );
+                        },
+                      ),
               ),
             ),
           ],
@@ -146,14 +167,20 @@ class MikserOkno extends StatelessWidget {
   );
 }
 
+/// Ime zavihka: svoje ime ali LR / ime AUX-a z mešalke.
+String imePogleda(PogledMikserja p) =>
+    p.ime.isNotEmpty ? p.ime : (p.aux == 0 ? 'LR' : Mikser.aplikacija.ime(Trak.aux(p.aux)));
+
 Color _barva(int i) => Color(barvaTraku(i));
 
-/// En trak: ime v barvi z mešalke, fejder (glavni ali pošiljanje na AUX), mute in »mix on«.
+/// En trak: ime v barvi z mešalke, zgoraj »mix on« (LR), fejder (glavni ali pošiljanje na AUX), spodaj mute.
+/// Gumba sta narazen, da ne zgrešiš.
 class _TrakMesalke extends StatelessWidget {
-  const _TrakMesalke({required this.trak, required this.aux, this.glavni = false});
+  const _TrakMesalke({required this.trak, required this.aux, required this.sirina, this.glavni = false});
 
   final Trak trak;
   final int aux;
+  final double sirina;
   final bool glavni;
 
   @override
@@ -164,12 +191,22 @@ class _TrakMesalke extends StatelessWidget {
     final f = m.fejder(naslov);
     final vklop = m.vklopljen(trak.vklop);
     final barva = _barva(m.barva(trak));
-    final tema = Theme.of(context);
     return _Okvir(
       kljuc: 'trak-${trak.id}',
       ime: m.ime(trak),
       barva: barva,
       glavni: glavni,
+      sirina: sirina,
+      zgoraj: aux == 0 && trak.jeVir
+          ? _Gumb(
+              kljuc: 'lr-${trak.id}',
+              napis: 'LR',
+              vklopljen: m.vklopljen(trak.lr),
+              barva: Colors.green,
+              sirina: sirina,
+              onTap: aktivno ? () => m.preklopi(trak.lr) : null,
+            )
+          : null,
       fejder: Stack(
         children: [
           Positioned.fill(
@@ -181,29 +218,19 @@ class _TrakMesalke extends StatelessWidget {
               privzeto: 0.75,
             ),
           ),
-          Positioned(right: 5, top: 14, bottom: 14, width: 5, child: _Merilnik(trak: trak.id)),
+          Positioned(right: 4, top: 14, bottom: 14, width: 5, child: _Merilnik(trak: trak.id)),
         ],
       ),
       vrednost: aktivno ? dbBesedilo(dbIzFejderja(f)) : '—',
-      gumbi: [
-        _Gumb(
-          kljuc: 'mute-${trak.id}',
-          napis: 'M',
-          vklopljen: !vklop,
-          barva: Colors.red,
-          onTap: aktivno ? () => m.preklopi(trak.vklop) : null,
-        ),
-        if (aux == 0 && trak.jeVir)
-          _Gumb(
-            kljuc: 'lr-${trak.id}',
-            napis: 'LR',
-            vklopljen: m.vklopljen(trak.lr),
-            barva: Colors.green,
-            onTap: aktivno ? () => m.preklopi(trak.lr) : null,
-          )
-        else
-          SizedBox(height: tema.visualDensity == VisualDensity.compact ? 28 : 32),
-      ],
+      spodaj: _Gumb(
+        kljuc: 'mute-${trak.id}',
+        napis: 'M',
+        vklopljen: !vklop,
+        barva: Colors.red,
+        sirina: sirina,
+        visok: true,
+        onTap: aktivno ? () => m.preklopi(trak.vklop) : null,
+      ),
     );
   }
 }
@@ -238,12 +265,13 @@ class _Merilnik extends StatelessWidget {
   );
 }
 
-/// Virtualni DCA: fejder premika vse trakove skupine za enako število dB (0 dB = brez dviga).
+/// Virtualni DCA: fejder premika vse trakove skupine za enako število dB (0 dB = brez dviga), M utiša vse.
 class _TrakIdca extends StatelessWidget {
-  const _TrakIdca({required this.st, required this.skupina});
+  const _TrakIdca({required this.st, required this.skupina, required this.sirina});
 
   final int st;
   final Idca skupina;
+  final double sirina;
 
   @override
   Widget build(BuildContext context) {
@@ -254,19 +282,37 @@ class _TrakIdca extends StatelessWidget {
       kljuc: 'idca-$st',
       ime: skupina.ime.isEmpty ? 'iDCA $st' : skupina.ime,
       barva: barva,
+      sirina: sirina,
+      zgoraj: SizedBox(
+        height: 29,
+        child: Center(
+          child: Text(
+            skupina.aux == 0 ? 'iDCA LR' : 'iDCA AUX ${skupina.aux}',
+            maxLines: 1,
+            overflow: TextOverflow.fade,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ),
+      ),
       fejder: _Fejder(
         kljuc: 'fejder-idca-$st',
         vrednost: fejderIzDb(db),
         barva: barva,
-        najmanj: fejderIzDb(-30),
-        onChanged: m.povezan ? (v) => m.nastaviIdca(st, (dbIzFejderja(v) * 2).roundToDouble() / 2) : null,
+        onChanged: m.povezan
+            ? (v) => m.nastaviIdca(st, v <= 0 ? -90 : (dbIzFejderja(v) * 2).roundToDouble() / 2)
+            : null,
         privzeto: 0.75,
       ),
       vrednost: db == 0 ? '0 dB' : dbBesedilo(db),
-      gumbi: [
-        Text(skupina.aux == 0 ? 'LR' : 'AUX ${skupina.aux}', style: Theme.of(context).textTheme.labelSmall),
-        const SizedBox(height: 20),
-      ],
+      spodaj: _Gumb(
+        kljuc: 'mute-idca-$st',
+        napis: 'M',
+        vklopljen: m.idcaUtisan(st),
+        barva: Colors.red,
+        sirina: sirina,
+        visok: true,
+        onTap: m.povezan ? () => m.preklopiMuteIdca(st) : null,
+      ),
     );
   }
 }
@@ -278,7 +324,9 @@ class _Okvir extends StatelessWidget {
     required this.barva,
     required this.fejder,
     required this.vrednost,
-    required this.gumbi,
+    required this.sirina,
+    this.zgoraj,
+    this.spodaj,
     this.glavni = false,
   });
 
@@ -287,16 +335,19 @@ class _Okvir extends StatelessWidget {
   final Color barva;
   final Widget fejder;
   final String vrednost;
-  final List<Widget> gumbi;
+  final double sirina;
+  final Widget? zgoraj;
+  final Widget? spodaj;
   final bool glavni;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final ozek = sirina < 52;
     return Container(
       key: ValueKey(kljuc),
-      width: 68,
-      margin: EdgeInsets.only(right: 6, left: glavni ? 10 : 0),
+      width: sirina - 4,
+      margin: const EdgeInsets.only(right: 4),
       decoration: BoxDecoration(
         color: glavni ? tema.colorScheme.surfaceContainerHighest : tema.colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(8),
@@ -316,16 +367,19 @@ class _Okvir extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: ozek ? 10 : 12,
                 fontWeight: FontWeight.bold,
                 color: barva.computeLuminance() > 0.5 ? Colors.black : Colors.white,
               ),
             ),
           ),
+          // Mix on zgoraj (ali prazen prostor iste višine), da so fejderji poravnani.
+          zgoraj ?? const SizedBox(height: 32),
           Expanded(child: fejder),
-          Text(vrednost, style: tema.textTheme.labelSmall),
+          // Pri ozkih trakovih brez številke dB, da ostane prostor za ime.
+          if (!ozek) Text(vrednost, style: tema.textTheme.labelSmall),
           const SizedBox(height: 2),
-          ...gumbi,
+          ?spodaj,
           const SizedBox(height: 4),
         ],
       ),
@@ -334,20 +388,30 @@ class _Okvir extends StatelessWidget {
 }
 
 class _Gumb extends StatelessWidget {
-  const _Gumb({required this.kljuc, required this.napis, required this.vklopljen, required this.barva, this.onTap});
+  const _Gumb({
+    required this.kljuc,
+    required this.napis,
+    required this.vklopljen,
+    required this.barva,
+    required this.sirina,
+    this.visok = false,
+    this.onTap,
+  });
 
   final String kljuc;
   final String napis;
   final bool vklopljen;
   final Color barva;
+  final double sirina;
+  final bool visok;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 3),
     child: SizedBox(
-      width: 52,
-      height: 29,
+      width: (sirina - 14).clamp(22.0, 64.0),
+      height: visok ? 38 : 29,
       child: Material(
         color: vklopljen ? barva : Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(6),
@@ -375,7 +439,6 @@ class _Fejder extends StatefulWidget {
     required this.barva,
     required this.onChanged,
     required this.privzeto,
-    this.najmanj = 0,
   });
 
   final String kljuc;
@@ -383,7 +446,6 @@ class _Fejder extends StatefulWidget {
   final Color barva;
   final ValueChanged<double>? onChanged;
   final double privzeto;
-  final double najmanj;
 
   @override
   State<_Fejder> createState() => _FejderState();
@@ -408,7 +470,7 @@ class _FejderState extends State<_Fejder> {
         onVerticalDragUpdate: ob == null
             ? null
             : (d) {
-                final nov = ((_vlecem ?? widget.vrednost) - d.delta.dy / visina).clamp(widget.najmanj, 1.0);
+                final nov = ((_vlecem ?? widget.vrednost) - d.delta.dy / visina).clamp(0.0, 1.0);
                 setState(() => _vlecem = nov);
                 ob(nov);
               },

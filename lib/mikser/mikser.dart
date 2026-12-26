@@ -7,7 +7,7 @@ import 'idca.dart';
 import 'osc.dart';
 import 'prenos.dart';
 
-enum VrstaTraku { kanal, vhod, fx, aux, lr }
+enum VrstaTraku { kanal, vhod, fx, aux, lr, fxSend }
 
 /// Trak na mešalki XR18: kanal 1–16, AUX vhod, FX povratek, AUX (bus, npr. in-ear) ali glavni izhod (LR).
 class Trak {
@@ -46,6 +46,7 @@ class Trak {
     const Trak('aux', '/rtn/aux', 'Aux in', VrstaTraku.vhod),
     for (var i = 1; i <= 4; i++) Trak('fx$i', '/rtn/$i', 'FX $i', VrstaTraku.fx, i),
     for (var i = 1; i <= 6; i++) Trak('bus$i', '/bus/$i', 'AUX $i', VrstaTraku.aux, i),
+    for (var i = 1; i <= 4; i++) Trak('fxs$i', '/fxsend/$i', 'FX $i send', VrstaTraku.fxSend, i),
     const Trak('lr', '/lr', 'LR', VrstaTraku.lr),
   ];
 
@@ -56,7 +57,7 @@ class Trak {
 
   static Trak? zId(String id) => vsi.where((t) => t.id == id).firstOrNull;
   static Trak aux(int n) => vsi.firstWhere((t) => t.vrsta == VrstaTraku.aux && t.st == n);
-  static Trak get glavni => vsi.last;
+  static Trak get glavni => vsi.firstWhere((t) => t.vrsta == VrstaTraku.lr);
 }
 
 /// En korak ukaza XR: nastavi [naslov] na [vrednost] ali ga preklopi (0/1), oziroma premakni iDCA.
@@ -204,6 +205,7 @@ class Mikser extends ChangeNotifier {
     17: 'aux',
     for (var i = 0; i < 8; i++) 18 + i: 'fx${i ~/ 2 + 1}',
     for (var i = 0; i < 6; i++) 26 + i: 'bus${i + 1}',
+    for (var i = 0; i < 4; i++) 32 + i: 'fxs${i + 1}',
     36: 'lr',
     37: 'lr',
   };
@@ -623,12 +625,12 @@ class Mikser extends ChangeNotifier {
         case 'idca':
           final za = _za(b[2]);
           final db = _db(b[2]);
-          if (za == null && (db == null || !db.isFinite)) continue;
+          if (za == null && db == null) continue;
           final st = b[1].toLowerCase() == 'all'
               ? [for (var n = 1; n <= skupine.length; n++) n]
               : [?int.tryParse(b[1])].where((n) => n > 0);
           for (final n in st) {
-            out.add(KorakXr.idca(n, db ?? 0, cas: cas, za: za));
+            out.add(KorakXr.idca(n, (db ?? 0).isFinite ? db ?? 0 : -90, cas: cas, za: za));
           }
       }
     }
@@ -637,9 +639,31 @@ class Mikser extends ChangeNotifier {
 
   // ---------- iDCA ----------
 
+  /// Ali so vsi trakovi iDCA [st] utišani (mute).
+  bool idcaUtisan(int st) {
+    if (st < 1 || st > skupine.length) return false;
+    final t = [for (final id in skupine[st - 1].trakovi) ?Trak.zId(id)];
+    return t.isNotEmpty && t.every((x) => !vklopljen(x.vklop));
+  }
+
+  /// Mute na iDCA: utiša vse njegove trakove (če so vsi utišani, jih vse vklopi).
+  void preklopiMuteIdca(int st) {
+    if (st < 1 || st > skupine.length) return;
+    final vklop = idcaUtisan(st) ? 1 : 0;
+    for (final id in skupine[st - 1].trakovi) {
+      final t = Trak.zId(id);
+      if (t != null) nastavi(t.vklop, vklop);
+    }
+  }
+
+  /// Navidezni položaji (dB) trakov v iDCA: trak ob robu (−∞ ali +10 dB) ohrani razmerje do drugih,
+  /// ko gre iDCA nazaj (kot v Mixing Stationu).
+  final Map<int, Map<String, double>> _idcaNavidezno = {};
+
   /// Nastavi dvig iDCA [st] (od 1) na [db]: vsi trakovi skupine se premaknejo za razliko od prejšnjega dviga.
+  /// −90 dB pomeni čisto dol (−∞); ko gre iDCA nazaj gor, se trakovi vrnejo, kjer so bili.
   void nastaviIdca(int st, double db) {
-    final nov = db.clamp(-30.0, 10.0);
+    final nov = db.clamp(-90.0, 10.0);
     if (!neposredno) {
       idca[st] = nov;
       notifyListeners();
@@ -647,17 +671,29 @@ class Mikser extends ChangeNotifier {
       return;
     }
     if (st < 1 || st > skupine.length) return;
-    final razlika = nov - (idca[st] ?? 0);
+    final prej = idca[st] ?? 0;
+    final razlika = nov - prej;
     idca[st] = nov;
     if (razlika != 0) {
       final s = skupine[st - 1];
+      final navidezno = _idcaNavidezno.putIfAbsent(st, () => {});
       for (final id in s.trakovi) {
         final t = Trak.zId(id);
         if (t == null) continue;
         final naslov = t.fejderZa(s.aux);
         final f = stanje[naslov];
-        if (f is! num || f <= 0) continue;
-        nastavi(naslov, fejderIzDb(dbIzFejderja(f.toDouble()) + razlika));
+        if (f is! num) continue;
+        var v = navidezno[naslov];
+        // Če je kdo trak medtem premaknil drugje, velja položaj na mizi.
+        final bil = prej <= -90 ? 0.0 : (v == null ? null : fejderIzDb(v));
+        if (v == null || bil == null || (bil - f).abs() > 0.003) {
+          if (f <= 0) continue; // trak, ki je bil že prej čisto dol, ostane dol
+          v = dbIzFejderja(f.toDouble());
+        }
+        v += razlika;
+        navidezno[naslov] = v;
+        // iDCA čisto dol: vsi trakovi na −∞ (navidezni položaj ostane za vrnitev).
+        nastavi(naslov, nov <= -90 ? 0.0 : fejderIzDb(v));
       }
     }
     _zaObjavo['idca'] = _idcaJson;
@@ -892,6 +928,7 @@ class Mikser extends ChangeNotifier {
       povezan = false;
       stanje.clear();
       idca.clear();
+      _idcaNavidezno.clear();
       govorijo = const [];
       _skupineOdVodje = const [];
     }

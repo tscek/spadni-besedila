@@ -4,8 +4,10 @@ import '../api.dart';
 import '../baza.dart';
 import '../mikser/idca.dart';
 import '../mikser/mikser.dart';
+import '../mikser/pogled.dart';
 import '../nastavitve.dart';
 import 'midi_zaslon.dart' show izberiMidi;
+import 'mikser_okno.dart' show imePogleda;
 import 'sestavi_xr.dart';
 
 /// Nastavitve → Mešalka XR18: naslov IP (na vodji), moj AUX, trakovi v oknu, virtualni DCA-ji in ukazi XR.
@@ -103,6 +105,11 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
     final s = [...n.mikserSkupine];
     if (i == null) {
       s.add(nova);
+      // Nov iDCA se pokaže na začetku privzetega zavihka za njegov mix.
+      final id = 'idca${s.length}';
+      await n.nastaviMikserPoglede([
+        for (final p in n.mikserPogledi) p.privzet && p.aux == nova.aux ? p.kopija(trakovi: [id, ...p.trakovi]) : p,
+      ]);
     } else {
       s[i] = nova;
     }
@@ -113,8 +120,38 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
   Future<void> _izbrisiSkupino(int i) async {
     final n = Nastavitve.aplikacija;
     await n.nastaviMikserSkupine([...n.mikserSkupine]..removeAt(i));
+    // Zavihki: izbrisani iDCA gre ven, poznejši se preštevilčijo.
+    await n.nastaviMikserPoglede([
+      for (final p in n.mikserPogledi)
+        p.kopija(
+          trakovi: [
+            for (final id in p.trakovi)
+              if (PogledMikserja.stIdca(id) case final st?)
+                if (st == i + 1) ...[] else if (st > i + 1) 'idca${st - 1}' else id
+              else
+                id,
+          ],
+        ),
+    ]);
     Mikser.aplikacija.idca.remove(i + 1);
     Mikser.aplikacija.objavi();
+  }
+
+  Future<void> _urediPogled(PogledMikserja? p) async {
+    final nov = await Navigator.push<PogledMikserja>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => UrediPogledMikserja(
+          zacetni: p ?? PogledMikserja(id: 'p${DateTime.now().millisecondsSinceEpoch}', ime: 'Nov zavihek'),
+        ),
+      ),
+    );
+    if (nov == null) return;
+    final n = Nastavitve.aplikacija;
+    final obstaja = n.mikserPogledi.any((x) => x.id == nov.id);
+    await n.nastaviMikserPoglede(
+      obstaja ? [for (final x in n.mikserPogledi) x.id == nov.id ? nov : x] : [...n.mikserPogledi, nov],
+    );
   }
 
   /// Intercom je osebna nastavitev člana (velja na vseh njegovih napravah).
@@ -137,7 +174,6 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
         final n = Nastavitve.aplikacija;
         final m = Mikser.aplikacija;
         final tema = Theme.of(context);
-        final izbrani = n.mikserTrakovi.toSet();
         return ListView(
           children: [
             ListTile(
@@ -185,26 +221,6 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
               onChanged: n.nastaviMikserTu,
             ),
             const Divider(),
-            ListTile(
-              title: const Text('Moj AUX (in-ear)'),
-              subtitle: const Text('Okno mešalke se odpre v tem pogledu'),
-              trailing: DropdownButton<int>(
-                key: const ValueKey('mikser-moj-aux'),
-                value: n.mikserAux,
-                items: [
-                  const DropdownMenuItem(value: 0, child: Text('LR (glavni)')),
-                  for (var a = 1; a <= 6; a++) DropdownMenuItem(value: a, child: Text(m.ime(Trak.aux(a)))),
-                ],
-                onChanged: (v) => n.nastaviMikserAux(v ?? 0),
-              ),
-            ),
-            SwitchListTile(
-              key: const ValueKey('mikser-samo-aux'),
-              title: const Text('Samo moj AUX'),
-              subtitle: const Text('V oknu nastavljam samo svoje slušalke (brez LR in drugih AUX-ov)'),
-              value: n.mikserSamoAux,
-              onChanged: n.mikserAux == 0 ? null : n.nastaviMikserSamoAux,
-            ),
             ListTile(
               title: const Text('Čas prehoda v ukazih XR'),
               subtitle: const Text(
@@ -256,26 +272,81 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
             const SizedBox(height: 8),
             const Divider(),
             ListTile(
-              title: const Text('Trakovi v oknu'),
-              subtitle: Text(izbrani.isEmpty ? 'Vsi (izberi, če želiš samo nekatere)' : '${izbrani.length} izbranih'),
+              title: const Text('Zavihki v oknu mešalke'),
+              subtitle: const Text(
+                'Kljukica = zavihek je viden. Vrstni red spremeniš z vlečenjem, trakove in njihov vrstni red '
+                'pa z dotikom zavihka. Okno se odpre na prvem vidnem zavihku.',
+              ),
+              trailing: IconButton(
+                key: const ValueKey('pogled-dodaj'),
+                tooltip: 'Nov zavihek',
+                icon: const Icon(Icons.add),
+                onPressed: () => _urediPogled(null),
+              ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final t in Trak.viri)
-                    FilterChip(
-                      key: ValueKey('mikser-trak-${t.id}'),
-                      label: Text(m.ime(t)),
-                      selected: izbrani.contains(t.id),
-                      onSelected: (da) => n.nastaviMikserTrakove([
-                        for (final x in Trak.viri)
-                          if (x == t ? da : izbrani.contains(x.id)) x.id,
+            ReorderableListView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              onReorderItem: (od, na) {
+                final l = [...n.mikserPogledi];
+                l.insert(na, l.removeAt(od));
+                n.nastaviMikserPoglede(l);
+              },
+              children: [
+                for (final (i, p) in n.mikserPogledi.indexed)
+                  ListTile(
+                    key: ValueKey('pogled-${p.id}'),
+                    leading: Checkbox(
+                      key: ValueKey('pogled-viden-${p.id}'),
+                      value: p.viden,
+                      onChanged: (v) => n.nastaviMikserPoglede([
+                        for (final x in n.mikserPogledi) x.id == p.id ? x.kopija(viden: v ?? true) : x,
                       ]),
                     ),
+                    title: Text(imePogleda(p)),
+                    subtitle: Text(
+                      '${p.aux == 0 ? 'LR' : 'AUX ${p.aux}'} · ${p.trakovi.length} trakov',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => _urediPogled(p),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!p.privzet)
+                          IconButton(
+                            tooltip: 'Izbriši zavihek',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => n.nastaviMikserPoglede([
+                              for (final x in n.mikserPogledi)
+                                if (x.id != p.id) x,
+                            ]),
+                          ),
+                        ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            ListTile(
+              title: const Text('Širina trakov'),
+              subtitle: const Text('Fit: vsi trakovi zavihka na zaslon, naj jih bo 1 ali 16'),
+              trailing: DropdownButton<int>(
+                key: const ValueKey('mikser-sirina'),
+                value: const [0, -1, 4, 6, 8, 12, 16].contains(n.mikserSirina) ? n.mikserSirina : 0,
+                items: [
+                  for (final v in const [0, -1, 4, 6, 8, 12, 16])
+                    DropdownMenuItem(
+                      value: v,
+                      child: Text(switch (v) {
+                        0 => 'Običajna',
+                        -1 => 'Fit (vsi)',
+                        _ => '$v na zaslon',
+                      }),
+                    ),
                 ],
+                onChanged: (v) => n.nastaviMikserSirino(v ?? 0),
               ),
             ),
             const SizedBox(height: 8),
@@ -283,7 +354,8 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
             ListTile(
               title: const Text('Virtualni DCA (iDCA)'),
               subtitle: const Text(
-                'En fejder premakne več trakov za enako število dB. Na 0 ga vrneš z makrom ob odprtju ali zaprtju pesmi (XR idca all 0). '
+                'En fejder premakne več trakov za enako število dB, M utiša vse. Trak ob robu (−∞, +10 dB) ohrani razmerje do drugih, '
+                'ko gre iDCA nazaj. Na 0 ga vrneš z makrom ob odprtju ali zaprtju pesmi (XR idca all 0). '
                 'Nastavi jih na napravi, ki upravlja mešalko.',
               ),
               trailing: IconButton(
@@ -314,7 +386,7 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
               padding: const EdgeInsets.all(16),
               child: Text(
                 'Ukazi za mešalko v makrih, gumbih, nožnem stikalu in gumbih PAVZA / ŠPILEJ!! (ločeni s ;):\n'
-                '• XR mute 5 on / off / preklopi  (kanali: 1, 1-4, 1,3,7, in = AUX vhod, fx1–fx4, aux1–aux6, lr)\n'
+                '• XR mute 5 on / off / preklopi  (kanali: 1, 1-4, 1,3,7, in = AUX vhod, fx1–fx4, fxs1–fxs4 = FX send, aux1–aux6, lr)\n'
                 '• XR mix 3 off  (mix on: ali gre kanal v ozvočenje)\n'
                 '• XR fader 4 -10  (dB; -inf = čisto dol; -=10 ali +=5 = relativno)\n'
                 '• XR gain 1 +=5  (gain kanala; pazi, vpliva na vse mixe)\n'
@@ -331,4 +403,142 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
       },
     ),
   );
+}
+
+/// Urejanje zavihka: ime, mix (LR ali AUX) in trakovi v vrstnem redu (vlečenje), dodajanje z dotikom.
+class UrediPogledMikserja extends StatefulWidget {
+  const UrediPogledMikserja({super.key, required this.zacetni});
+
+  final PogledMikserja zacetni;
+
+  @override
+  State<UrediPogledMikserja> createState() => _UrediPogledMikserjaState();
+}
+
+class _UrediPogledMikserjaState extends State<UrediPogledMikserja> {
+  late final _ime = TextEditingController(text: widget.zacetni.ime);
+  late int _aux = widget.zacetni.aux;
+  late final List<String> _trakovi = [...widget.zacetni.trakovi];
+
+  @override
+  void dispose() {
+    _ime.dispose();
+    super.dispose();
+  }
+
+  /// Vsi trakovi, ki jih lahko daš v zavihek: iDCA, kanali, AUX vhod, FX povratki, FX send, AUX-i in LR.
+  List<String> get _mozni => [
+    for (var i = 1; i <= Mikser.aplikacija.skupine.length; i++) 'idca$i',
+    for (final t in Trak.vsi) t.id,
+  ];
+
+  String _imeTraku(String id) {
+    final m = Mikser.aplikacija;
+    if (PogledMikserja.stIdca(id) case final st?) {
+      final s = st <= m.skupine.length ? m.skupine[st - 1].ime : '';
+      return s.isEmpty ? 'iDCA $st' : 'iDCA $s';
+    }
+    final t = Trak.zId(id);
+    if (t == null) return id;
+    final ime = m.ime(t);
+    return switch (t.vrsta) {
+      VrstaTraku.aux || VrstaTraku.lr || VrstaTraku.fxSend => '$ime (master)',
+      _ => ime,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = Mikser.aplikacija;
+    final ostali = [
+      for (final id in _mozni)
+        if (!_trakovi.contains(id)) id,
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Zavihek mešalke'),
+        actions: [
+          TextButton(
+            key: const ValueKey('pogled-shrani'),
+            onPressed: () => Navigator.pop(
+              context,
+              widget.zacetni.kopija(ime: _ime.text.trim(), aux: _aux, trakovi: List.of(_trakovi)),
+            ),
+            child: const Text('Shrani'),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            key: const ValueKey('pogled-ime'),
+            controller: _ime,
+            decoration: InputDecoration(
+              labelText: 'Ime',
+              hintText: widget.zacetni.privzet
+                  ? 'prazno = ${_aux == 0 ? 'LR' : m.ime(Trak.aux(_aux))}'
+                  : 'npr. Urgentno',
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            key: const ValueKey('pogled-aux'),
+            initialValue: _aux,
+            decoration: const InputDecoration(labelText: 'Fejderji kanalov kažejo'),
+            items: [
+              const DropdownMenuItem(value: 0, child: Text('Glavni mix (LR)')),
+              for (var a = 1; a <= 6; a++)
+                DropdownMenuItem(value: a, child: Text('Pošiljanje na ${m.ime(Trak.aux(a))}')),
+            ],
+            onChanged: widget.zacetni.privzet ? null : (v) => setState(() => _aux = v ?? 0),
+          ),
+          const SizedBox(height: 16),
+          Text('Trakovi v zavihku (povleci za vrstni red)', style: Theme.of(context).textTheme.titleSmall),
+          ReorderableListView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            onReorderItem: (od, na) => setState(() => _trakovi.insert(na, _trakovi.removeAt(od))),
+            children: [
+              for (final (i, id) in _trakovi.indexed)
+                ListTile(
+                  key: ValueKey('pogled-trak-$id'),
+                  dense: true,
+                  title: Text(_imeTraku(id)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        key: ValueKey('pogled-odstrani-$id'),
+                        tooltip: 'Odstrani',
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: () => setState(() => _trakovi.remove(id)),
+                      ),
+                      ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('Dodaj trak', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final id in ostali)
+                ActionChip(
+                  key: ValueKey('pogled-dodaj-$id'),
+                  avatar: const Icon(Icons.add, size: 16),
+                  label: Text(_imeTraku(id)),
+                  onPressed: () => setState(() => _trakovi.add(id)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
