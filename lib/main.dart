@@ -224,22 +224,30 @@ Future<void> main(List<String> argumenti) async {
   baza.addListener(() {
     if (spil.ponujaj && spil.vloga == VlogaSpila.nic) spil.isciVodjoVOzadju();
   });
-  spil.ponujenVodja.addListener(() {
-    final v = spil.ponujenVodja.value;
-    if (v == null) return;
-    spil.ponujenVodja.value = null;
-    sporocila.currentState?.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 8),
-        content: Text('Povezan z vodjo${v.ime.isEmpty ? '' : ' ${v.ime}'}.'),
-        action: SnackBarAction(
-          label: 'Prekini',
-          onPressed: () {
-            if (spil.vloga == VlogaSpila.sledilec) spil.ustavi();
-          },
+  // Ob povezavi z vodjo (tudi ob samodejnem preklopu WiFi ↔ internet) kratko obvestilo, ki izgine samo.
+  String? prejsnjaPovezava;
+  spil.ponujenVodja.addListener(() => spil.ponujenVodja.value = null);
+  spil.addListener(() {
+    final zdaj = spil.vloga == VlogaSpila.sledilec && spil.povezan ? (spil.prekInterneta ? 'internet' : 'wifi') : null;
+    if (zdaj == prejsnjaPovezava) return;
+    prejsnjaPovezava = zdaj;
+    if (zdaj == null) return;
+    sporocila.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const ValueKey('obvestilo-povezan'),
+          persist: false,
+          duration: const Duration(seconds: 4),
+          content: Text(zdaj == 'internet' ? 'Povezan z vodjo prek interneta' : 'Povezan z vodjo prek WiFi-ja'),
+          action: SnackBarAction(
+            label: 'Prekini',
+            onPressed: () {
+              if (spil.vloga == VlogaSpila.sledilec) spil.ustavi();
+            },
+          ),
         ),
-      ),
-    );
+      );
   });
   // Naprava je bila sama in je spremenila čakalno vrsto: ob povezavi vpraša člana na njej, katera velja.
   spil.razlicnaVrsta.addListener(() {

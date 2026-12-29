@@ -132,6 +132,28 @@ void main() {
       await _pocakaj();
     }
     expect(g.igra, isFalse);
+    // Ročni ▶ po koncu začne playlisto znova.
+    g.predvajaj();
+    await _pocakaj();
+    expect(g.igra, isTrue);
+    expect(g.zdaj, 'A');
+    // Naslednja med pavzo tudi zaigra.
+    g.pavza();
+    await _pocakaj();
+    g.naslednjaPesem();
+    await _pocakaj();
+    expect(g.igra, isTrue);
+    expect(g.zdaj, 'B');
+  });
+
+  test('oddaljena naprava pošlje preklopi, odloči naprava, ki predvaja', () async {
+    final g = Glasba()..mozno = (() => false);
+    addTearDown(g.dispose);
+    final poslano = <Map<String, dynamic>>[];
+    g.vodji = poslano.add;
+    g.prevzemi({'igra': true});
+    g.preklopi();
+    expect(poslano.single['akcija'], 'preklopi');
   });
 
   test('crossfade: pred koncem začne naslednjo na drugem predvajalniku in staro utiša', () async {

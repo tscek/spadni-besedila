@@ -89,9 +89,15 @@ class GlasbaVrstica extends StatelessWidget {
                   icon: const Icon(Icons.skip_previous),
                   onPressed: g.prejsnjaPesem,
                 ),
+                // Temen znak v krogu: zelen, ko igra, svetlo siv med pavzo (viden na vseh temah).
                 IconButton.filled(
                   key: const ValueKey('glasba-predvajaj'),
-                  tooltip: g.igra ? 'Pavza' : 'Predvajaj',
+                  tooltip: g.igra ? 'Igra: tap za pavzo' : 'Pavza: tap za predvajanje',
+                  style: IconButton.styleFrom(
+                    backgroundColor: g.igra ? const Color(0xFF66BB6A) : const Color(0xFFBDBDBD),
+                    foregroundColor: const Color(0xFF1B1B1B),
+                    disabledBackgroundColor: const Color(0x55BDBDBD),
+                  ),
                   icon: Icon(g.igra ? Icons.pause : Icons.play_arrow),
                   onPressed: pl.isEmpty ? null : g.preklopi,
                 ),

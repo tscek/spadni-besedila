@@ -112,6 +112,9 @@ class PredvajalnikGlasbeMediaKit implements PredvajalnikGlasbe {
     final p = _p;
     // Seznam naprav v novem predvajalniku še ni prebran, zato izhod nastavi kar po imenu (sicer bi šel na privzetega).
     await p.setAudioDevice(izhod.isEmpty ? mk.AudioDevice.auto() : mk.AudioDevice(izhod, ''));
+    // Lokalne datoteke ne rabijo medpomnilnika na disku (sicer »Failed to create file cache«).
+    final np = p.platform;
+    if (np is mk.NativePlayer) await np.setProperty('cache-on-disk', 'no').catchError((_) {});
     if (_brezFiltrov) return;
     final filtri = [
       if (mono) 'lavfi=[pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1]',

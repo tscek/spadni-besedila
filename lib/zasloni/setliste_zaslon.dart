@@ -200,6 +200,7 @@ Future<void> playlistaVCakalnoVrsto(BuildContext context, Spil spil, Baza baza, 
   spil.nastaviVrsto(pesmi);
   messenger.showSnackBar(
     SnackBar(
+      persist: false,
       duration: const Duration(seconds: 10),
       content: Text('Čakalna vrsta zamenjana: ${s.ime} (${pesmi.length} pesmi)'),
       action: SnackBarAction(label: 'Razveljavi', onPressed: () => spil.obnoviVrsto(stara)),
@@ -459,6 +460,7 @@ Future<bool> _vCakalnoVrsto(BuildContext context, Spil spil, Baza baza, Setlista
   if (drugih > 0) {
     messenger.showSnackBar(
       SnackBar(
+        persist: false,
         duration: const Duration(seconds: 10),
         content: Text('Čakalna vrsta zamenjana: ${s.ime} (${pesmi.length} pesmi)'),
         action: SnackBarAction(label: 'Razveljavi', onPressed: () => spil.obnoviVrsto(stara)),

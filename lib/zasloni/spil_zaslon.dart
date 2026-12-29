@@ -110,6 +110,7 @@ Future<void> vprasajZaVrsto(
       spil.obnoviVrsto(moja);
       messenger?.showSnackBar(
         SnackBar(
+          persist: false,
           duration: const Duration(seconds: 10),
           content: const Text('Čakalna vrsta je zdaj tvoja (pri vseh).'),
           action: SnackBarAction(label: 'Razveljavi', onPressed: () => spil.obnoviVrsto(vodjeva)),

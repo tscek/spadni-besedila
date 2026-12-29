@@ -157,6 +157,7 @@ class Glasba extends ChangeNotifier {
 
   /// Zadnja napaka predvajalnika na tej napravi (za diagnostiko v nastavitvah in v oknu pavze).
   String? napaka;
+  String? _zadnjaNapaka;
   Timer? _straza;
 
   PredvajalnikGlasbe _d(int i) => _deck[i] ??= _novDeck(i);
@@ -169,9 +170,14 @@ class Glasba extends ChangeNotifier {
       p.pozicija.listen((pos) => _obPoziciji(i, pos)),
       p.konec.listen((_) => _obKoncu(i)),
       p.tisina.listen((_) => _obTisini(i)),
+      // Napake iz dnevnika predvajalnika so pogosto nenevarne (npr. medpomnilnik): pokažejo se šele,
+      // ko pesem res stoji. Izklop filtrov se pokaže takoj.
       p.napake.listen((s) {
-        napaka = s;
-        notifyListeners();
+        _zadnjaNapaka = s;
+        if (s.startsWith('Filtri')) {
+          napaka = s;
+          notifyListeners();
+        }
       }),
     ]);
     return p;
@@ -273,6 +279,12 @@ class Glasba extends ChangeNotifier {
     return s;
   }
 
+  /// Nov krog playliste (ročni ▶ ali Naslednja, ko je playlista »do konca« že odigrana).
+  String? _znova() {
+    _napolni();
+    return _vzemi();
+  }
+
   void _shraniOstanek() {
     final id = playlista;
     if (id == null) return;
@@ -299,6 +311,7 @@ class Glasba extends ChangeNotifier {
     final d = _d(novo);
     _faktor[novo] = xf > 0 && _pot != null ? 0 : 1;
     napaka = null;
+    _zadnjaNapaka = null;
     final trajanje = await d.odpri(pot);
     await d.glasnost(glasnost * _faktor[novo]);
     await d.predvajaj();
@@ -306,7 +319,9 @@ class Glasba extends ChangeNotifier {
     _straza?.cancel();
     _straza = Timer(const Duration(seconds: 4), () {
       if (igra && _pot == pot && pozicija == Duration.zero && napaka == null) {
-        napaka = 'Pesem stoji: predvajalnik se ne premakne naprej (preveri zvočni izhod).';
+        napaka =
+            'Pesem stoji: predvajalnik se ne premakne naprej (preveri zvočni izhod).'
+            '${_zadnjaNapaka == null ? '' : ' $_zadnjaNapaka'}';
         notifyListeners();
       }
     });
@@ -357,7 +372,8 @@ class Glasba extends ChangeNotifier {
       _rampaGlasnosti(Nastavitve.aplikacija.glasbaGlasnost, 2000);
     }
     if (_pot == null) {
-      await _zacni(_vzemi(), 0);
+      // Ročni ▶ po koncu playliste (»do konca, nato tišina«) jo začne znova.
+      await _zacni(_vzemi() ?? (rocno ? _znova() : null), 0);
     } else {
       await _d(_a).predvajaj();
       igra = true;
@@ -381,18 +397,10 @@ class Glasba extends ChangeNotifier {
 
   Future<void> _naslednjaTu() async {
     if (playlista == null || _vse.isEmpty) await _naloziPlaylisto();
-    final pot = _vzemi();
-    if (!igra) {
-      await _deck[_a]?.ustavi();
-      _pot = null;
-      if (pot != null) _vrsta.insert(0, pot);
-      naslednja = _vrsta.isEmpty ? null : imePesmi(_vrsta.first);
-      zdaj = null;
-      _objavi();
-      return;
-    }
+    // Naslednja vedno tudi zaigra (med pavzo brez crossfada); na koncu playliste »do konca« začne znova.
+    final pot = _vzemi() ?? _znova();
     _prehajam = false;
-    await _zacni(pot, 1000);
+    await _zacni(pot, igra ? 1000 : 0);
   }
 
   Future<void> _prejsnjaTu() async {
@@ -473,7 +481,7 @@ class Glasba extends ChangeNotifier {
   // ---------- Ukazi (s katerekoli naprave) ----------
 
   /// Gumb ▶/❚❚: ročni vklop vrne utišano glasbo na običajno glasnost.
-  void preklopi() => _ukaz({'akcija': igra ? 'pavza' : 'predvajaj', 'rocno': true});
+  void preklopi() => _ukaz({'akcija': tu ? (igra ? 'pavza' : 'predvajaj') : 'preklopi', 'rocno': true});
   void predvajaj() => _ukaz({'akcija': 'predvajaj', 'rocno': true});
   void pavza() => _ukaz({'akcija': 'pavza'});
   void naslednjaPesem() => _ukaz({'akcija': 'naslednja'});

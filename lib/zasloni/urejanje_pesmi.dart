@@ -31,6 +31,7 @@ Api? apiZaUrejanje(BuildContext context, Prijava prijava, {Baza? baza}) {
   final navigator = Navigator.of(context);
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
+      persist: false,
       content: const Text('Za urejanje se prijavi z Google računom (potreben je internet).'),
       action: SnackBarAction(label: 'Prijava', onPressed: () => odpriPrijavo(navigator, prijava)),
     ),

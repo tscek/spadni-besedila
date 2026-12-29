@@ -464,6 +464,7 @@ Future<void> pokaziNaslednje(
                   Navigator.pop(context);
                   messenger.showSnackBar(
                     SnackBar(
+                      persist: false,
                       duration: const Duration(seconds: 10),
                       content: const Text('Čakalna vrsta je počiščena.'),
                       action: SnackBarAction(label: 'Razveljavi', onPressed: () => spil.obnoviVrsto(stara)),
