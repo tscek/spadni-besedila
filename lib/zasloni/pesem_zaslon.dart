@@ -381,8 +381,9 @@ class _PesemZaslonState extends State<PesemZaslon> {
     final trajanje = DateTime.now().difference(_odprto).inSeconds;
     final minute = Nastavitve.aplikacija.minuteOdigrane;
     if (_zabelezena || minute == 0 || trajanje < minute * 60 || Config.prekoVodje) return;
-    // Med pavzo (časovnik runde na PAVZA) se pesmi ne beležijo; če je med odprto pesmijo prišel ŠPILEJ!!, štejejo.
-    if (_odprtaMedPavzo && Runda.aplikacija.pavza == true) return;
+    // Pesem med pavzo (odprta med PAVZO in še vedno pavza) ostane v dnevniku, a z vlogo »… (pavza)«,
+    // zato je skripta ne prenese v Playlist. Če je med odprto pesmijo prišel ŠPILEJ!!, šteje.
+    final pavza = _odprtaMedPavzo && Runda.aplikacija.pavza == true;
     _zabelezena = true;
     final p = _pesem;
     widget.baza.zabelezi(apiZaKlicaje(widget.baza, widget.prijava), {
@@ -393,11 +394,13 @@ class _PesemZaslonState extends State<PesemZaslon> {
       'mapa': p.mapa,
       'setlista': widget.stanje?.setlista ?? '',
       'skupina': widget.baza.zasedba,
-      'vloga': switch (_vlogaZaDnevnik) {
-        VlogaSpila.vodja => 'Vodja',
-        VlogaSpila.sledilec => 'Sledilec',
-        _ => 'Sama',
-      },
+      'vloga':
+          switch (_vlogaZaDnevnik) {
+            VlogaSpila.vodja => 'Vodja',
+            VlogaSpila.sledilec => 'Sledilec',
+            _ => 'Sama',
+          } +
+          (pavza ? ' (pavza)' : ''),
       'naprava': kIsWeb ? 'Splet' : defaultTargetPlatform.name,
     });
   }
