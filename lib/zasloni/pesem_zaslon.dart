@@ -14,6 +14,7 @@ import '../midi/ukazi.dart';
 import '../tipkovnica.dart' show Listanje, Tipkovnica;
 import '../models.dart';
 import '../nastavitve.dart';
+import '../runda.dart';
 import '../efekti.dart';
 import '../filtri.dart';
 import '../uvodi.dart';
@@ -210,6 +211,9 @@ class _PesemZaslonState extends State<PesemZaslon> {
   /// Kdaj je bila pesem odprta (za dnevnik).
   final _odprto = DateTime.now();
 
+  /// Ali je bila pesem odprta med pavzo (runda): med pavzo se nič ne šteje v Playlist.
+  final _odprtaMedPavzo = Runda.aplikacija.pavza == true;
+
   /// Vloga na špilu, dokler je bila pesem odprta (po izklopu špila se zapiše še kot vodja).
   VlogaSpila? _vloga;
   bool _zabelezena = false;
@@ -377,6 +381,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
     final trajanje = DateTime.now().difference(_odprto).inSeconds;
     final minute = Nastavitve.aplikacija.minuteOdigrane;
     if (_zabelezena || minute == 0 || trajanje < minute * 60 || Config.prekoVodje) return;
+    // Med pavzo (časovnik runde na PAVZA) se pesmi ne beležijo; če je med odprto pesmijo prišel ŠPILEJ!!, štejejo.
+    if (_odprtaMedPavzo && Runda.aplikacija.pavza == true) return;
     _zabelezena = true;
     final p = _pesem;
     widget.baza.zabelezi(apiZaKlicaje(widget.baza, widget.prijava), {
