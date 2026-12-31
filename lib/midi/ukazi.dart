@@ -246,6 +246,8 @@ MidiUkaz? razcleniUkaz(String t) {
   // Ukazi za mešalko (»XR …«) in efekti FX (»FX ime gumba«) ne gredo na MIDI.
   if (s.length > 3 && const ['XR ', 'FX '].contains(s.substring(0, 3).toUpperCase())) return MidiUkaz.xr(s);
   if (s.length > 7 && s.substring(0, 7).toUpperCase() == 'GLASBA ') return MidiUkaz.xr(s);
+  // Shranjeni položaji luči QLC+ (»LUCI shrani 3«, »LUCI poklici 3«) izvede naprava, ki pošilja MIDI.
+  if (s.length > 5 && s.substring(0, 5).toUpperCase() == 'LUCI ') return MidiUkaz.xr(s);
   if (s.startsWith('3|')) {
     final d = s.split('|');
     if (d.length < 4) return null;
