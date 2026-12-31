@@ -370,96 +370,104 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
               : 'Mape',
         ),
         actions: [
-          IkonaNeposlanih(baza: baza, prijava: widget.prijava),
-          const CelozaslonskoGumb(),
-          if (_vMapi) _razvrscanje(),
-          // Ista orodja kot zgoraj pri pesmi (po nastavitvah orodne vrstice), razen tistih, ki so samo za pesem.
-          OrodjaSeznama(baza: baza, spil: widget.spil, prijava: widget.prijava),
-          IconButton(
-            tooltip: 'Setliste',
-            icon: const Icon(Icons.queue_music),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => SetlisteZaslon(
-                  baza: widget.baza,
-                  prijava: widget.prijava,
-                  spil: widget.spil,
-                  mapa: _pravaMapa ? _mapa : null,
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Osveži iz baze',
-            icon: baza.osvezujem
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync),
-            onPressed: baza.osvezujem ? null : _osvezi,
-          ),
-          PopupMenuButton<String>(
-            onSelected: (v) {
-              if (v == 'odjava') widget.prijava.odjavi();
-              if (v == 'odigrane') Odigrane.aplikacija.ponastavi();
-              if (v == 'prijava') _prijava();
-              if (v == 'zasedba') _izberiZasedbo();
-              if (v == 'nastavitve') {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => NastavitveZaslon(baza: baza, prijava: widget.prijava),
-                  ),
-                );
-              }
-              if (v == 'hitro') {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => HitroUrejanjeZaslon(baza: baza, prijava: widget.prijava, spil: widget.spil),
-                  ),
-                );
-              }
-              if (v == 'stanje') {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => StanjeNapraveZaslon(baza: baza, prijava: widget.prijava, spil: widget.spil),
-                  ),
-                );
-              }
-              if (v == 'midiKnjiznica') {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MidiKnjiznicaZaslon(baza: baza, prijava: widget.prijava),
-                  ),
-                );
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(enabled: false, child: Text(widget.prijava.email ?? 'Ni prijave')),
-              if (baza.zadnjaOsvezitev != null)
-                PopupMenuItem(enabled: false, child: Text('Osveženo: ${_datum(baza.zadnjaOsvezitev!)}')),
-              if (widget.prijava.email != null)
-                const PopupMenuItem(value: 'odjava', child: Text('Odjava'))
-              else
-                const PopupMenuItem(value: 'prijava', child: Text('Prijava')),
-              if (baza.mojeZasedbe.length > 1)
-                PopupMenuItem(
-                  value: 'zasedba',
-                  child: Text(
-                    'Zamenjaj zasedbo (${baza.mojeZasedbe.where((z) => z.id == baza.zasedba).firstOrNull?.ime ?? '-'})',
+          VrsticaOrodij(
+            kljuc: 'orodja-seznama',
+            rezerva: _vMapi ? 140 : 96,
+            gumbi: [
+              IkonaNeposlanih(baza: baza, prijava: widget.prijava),
+              const CelozaslonskoGumb(),
+              if (_vMapi) _razvrscanje(),
+              // Ista orodja kot zgoraj pri pesmi (po nastavitvah orodne vrstice), razen tistih, ki so samo za pesem.
+              OrodjaSeznama(baza: baza, spil: widget.spil, prijava: widget.prijava),
+              IconButton(
+                tooltip: 'Setliste',
+                icon: const Icon(Icons.queue_music),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => SetlisteZaslon(
+                      baza: widget.baza,
+                      prijava: widget.prijava,
+                      spil: widget.spil,
+                      mapa: _pravaMapa ? _mapa : null,
+                    ),
                   ),
                 ),
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'odigrane',
-                enabled: Odigrane.aplikacija.stevilo > 0,
-                child: Text('Počisti odigrane (${Odigrane.aplikacija.stevilo})'),
               ),
-              const PopupMenuItem(value: 'nastavitve', child: Text('Nastavitve')),
-              const PopupMenuItem(value: 'midiKnjiznica', child: Text('Makri in ukazi')),
-              if (baza.jeAdministrator) const PopupMenuItem(value: 'hitro', child: Text('Hitro urejanje (bulk edit)')),
-              const PopupMenuItem(value: 'stanje', child: Text('Stanje naprave')),
+              IconButton(
+                tooltip: 'Osveži iz baze',
+                icon: baza.osvezujem
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.sync),
+                onPressed: baza.osvezujem ? null : _osvezi,
+              ),
+              RundaGumb(baza: baza),
+              SpilGumb(spil: widget.spil, baza: baza, prijava: widget.prijava),
+              // Meni ⋮ je vedno skrajno desno.
+              PopupMenuButton<String>(
+                onSelected: (v) {
+                  if (v == 'odjava') widget.prijava.odjavi();
+                  if (v == 'odigrane') Odigrane.aplikacija.ponastavi();
+                  if (v == 'prijava') _prijava();
+                  if (v == 'zasedba') _izberiZasedbo();
+                  if (v == 'nastavitve') {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => NastavitveZaslon(baza: baza, prijava: widget.prijava),
+                      ),
+                    );
+                  }
+                  if (v == 'hitro') {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => HitroUrejanjeZaslon(baza: baza, prijava: widget.prijava, spil: widget.spil),
+                      ),
+                    );
+                  }
+                  if (v == 'stanje') {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => StanjeNapraveZaslon(baza: baza, prijava: widget.prijava, spil: widget.spil),
+                      ),
+                    );
+                  }
+                  if (v == 'midiKnjiznica') {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => MidiKnjiznicaZaslon(baza: baza, prijava: widget.prijava),
+                      ),
+                    );
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(enabled: false, child: Text(widget.prijava.email ?? 'Ni prijave')),
+                  if (baza.zadnjaOsvezitev != null)
+                    PopupMenuItem(enabled: false, child: Text('Osveženo: ${_datum(baza.zadnjaOsvezitev!)}')),
+                  if (widget.prijava.email != null)
+                    const PopupMenuItem(value: 'odjava', child: Text('Odjava'))
+                  else
+                    const PopupMenuItem(value: 'prijava', child: Text('Prijava')),
+                  if (baza.mojeZasedbe.length > 1)
+                    PopupMenuItem(
+                      value: 'zasedba',
+                      child: Text(
+                        'Zamenjaj zasedbo (${baza.mojeZasedbe.where((z) => z.id == baza.zasedba).firstOrNull?.ime ?? '-'})',
+                      ),
+                    ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'odigrane',
+                    enabled: Odigrane.aplikacija.stevilo > 0,
+                    child: Text('Počisti odigrane (${Odigrane.aplikacija.stevilo})'),
+                  ),
+                  const PopupMenuItem(value: 'nastavitve', child: Text('Nastavitve')),
+                  const PopupMenuItem(value: 'midiKnjiznica', child: Text('Makri in ukazi')),
+                  if (baza.jeAdministrator)
+                    const PopupMenuItem(value: 'hitro', child: Text('Hitro urejanje (bulk edit)')),
+                  const PopupMenuItem(value: 'stanje', child: Text('Stanje naprave')),
+                ],
+              ),
             ],
           ),
-          // Špil je vedno skrajno desno, za menijem.
-          SpilGumb(spil: widget.spil, baza: baza, prijava: widget.prijava),
         ],
         bottom: !_vMapi
             ? null

@@ -486,7 +486,6 @@ class OrodjaSeznama extends StatelessWidget {
           ...switch (o) {
             Orodje.bluetooth => [BluetoothIkona(baza: baza)],
             Orodje.midi => [const MidiLucki()],
-            Orodje.runda => [RundaGumb(baza: baza)],
             Orodje.ura => [const Ura()],
             Orodje.xyPad when fxSmiseln(baza) => [const FxGumb()],
             Orodje.mikser => [const MikserGumb()],
@@ -494,17 +493,118 @@ class OrodjaSeznama extends StatelessWidget {
             _ => const <Widget>[],
           },
       ];
-      // Špil ni tu: na seznamu je vedno skrajno desno, za menijem ⋮.
-      final sirina = MediaQuery.sizeOf(context).width;
-      return ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: (sirina - 220).clamp(96.0, double.infinity)),
-        child: SingleChildScrollView(
-          key: const ValueKey('orodja-seznama'),
-          scrollDirection: Axis.horizontal,
-          reverse: true,
-          child: Row(mainAxisSize: MainAxisSize.min, children: gumbi),
-        ),
-      );
+      // Runda in Špil nista tu: na seznamu sta vedno skrajno desno, pred menijem ⋮.
+      return Row(mainAxisSize: MainAxisSize.min, children: gumbi);
     },
   );
+}
+
+/// Vsi gumbi zgornje vrstice v eni vodoravno pomični vrstici. Desni konec (meni) je vedno viden; kjer je
+/// gumbov še več, je zatemnitev s puščico (dotik pomakne vrstico).
+class VrsticaOrodij extends StatefulWidget {
+  const VrsticaOrodij({super.key, required this.kljuc, required this.gumbi, this.rezerva = 136});
+
+  /// Ključ pomičnega dela (za teste).
+  final String kljuc;
+  final List<Widget> gumbi;
+
+  /// Širina, ki ostane levo za puščico nazaj in naslov.
+  final double rezerva;
+
+  @override
+  State<VrsticaOrodij> createState() => _VrsticaOrodijState();
+}
+
+class _VrsticaOrodijState extends State<VrsticaOrodij> {
+  final _c = ScrollController();
+  bool _levo = false;
+  bool _desno = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_preveri);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _preveri() {
+    if (!mounted || !_c.hasClients) return;
+    final p = _c.position;
+    if (!p.hasContentDimensions) return;
+    // Vrstica je obrnjena: 0 = viden desni konec.
+    final levo = p.pixels < p.maxScrollExtent - 1;
+    final desno = p.pixels > 1;
+    if (levo != _levo || desno != _desno) {
+      setState(() {
+        _levo = levo;
+        _desno = desno;
+      });
+    }
+  }
+
+  void _pomakni(double za) {
+    if (!_c.hasClients) return;
+    final p = _c.position;
+    _c.animateTo(
+      (p.pixels + za).clamp(0.0, p.maxScrollExtent),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Widget _namig(bool levo) {
+    final tema = Theme.of(context);
+    final ozadje = tema.appBarTheme.backgroundColor ?? tema.colorScheme.surface;
+    return GestureDetector(
+      key: ValueKey('${widget.kljuc}-${levo ? 'levo' : 'desno'}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _pomakni(levo ? 160 : -160),
+      child: Container(
+        width: 30,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: levo ? Alignment.centerLeft : Alignment.centerRight,
+            end: levo ? Alignment.centerRight : Alignment.centerLeft,
+            colors: [ozadje, ozadje, ozadje.withValues(alpha: 0)],
+            stops: const [0, 0.45, 1],
+          ),
+        ),
+        alignment: levo ? Alignment.centerLeft : Alignment.centerRight,
+        child: Icon(levo ? Icons.chevron_left : Icons.chevron_right, size: 20),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sirina = MediaQuery.sizeOf(context).width;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _preveri());
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: (sirina - widget.rezerva).clamp(96.0, double.infinity)),
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (_) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _preveri());
+          return false;
+        },
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              key: ValueKey(widget.kljuc),
+              controller: _c,
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              child: Row(mainAxisSize: MainAxisSize.min, children: widget.gumbi),
+            ),
+            if (_levo) Positioned(left: 0, top: 0, bottom: 0, child: _namig(true)),
+            if (_desno) Positioned(right: 0, top: 0, bottom: 0, child: _namig(false)),
+          ],
+        ),
+      ),
+    );
+  }
 }

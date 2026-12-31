@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -966,11 +965,10 @@ class _PesemZaslonState extends State<PesemZaslon> {
     final p = _pesem;
     final besedilo = _prikaziBesedilo && _besedila.isNotEmpty;
     return switch (o) {
-      // Špil je vedno skrajno desno, za skupino ⌄ (ne glede na nastavitev mesta).
-      Orodje.spil => const [],
+      // Runda in Špil sta vedno zgoraj desno, pred skupino ⌄ (ne glede na nastavitev mesta).
+      Orodje.spil || Orodje.runda => const [],
       Orodje.bluetooth => [BluetoothIkona(baza: widget.baza)],
       Orodje.midi => [const MidiLucki()],
-      Orodje.runda => [RundaGumb(baza: widget.baza)],
       Orodje.pisava when besedilo && !Config.prekoVodje && widget.baza.smeUrejatiPesem(_pesem) => [
         IconButton(
           tooltip: 'Manjša pisava',
@@ -1105,7 +1103,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
               shrinkWrap: true,
               children: [
                 for (final o in Orodje.values)
-                  if (o != Orodje.spil)
+                  if (o != Orodje.spil && o != Orodje.runda)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(o.kratko),
@@ -1409,19 +1407,6 @@ class _PesemZaslonState extends State<PesemZaslon> {
 
   /// Orodja v vrhnji vrstici: če jih je preveč za širino (telefon), se vrstica pomika vodoravno,
   /// naslovu pa ostane vsaj malo prostora.
-  Widget _pomicnaOrodja(BuildContext context, List<Widget> gumbi) {
-    final sirina = MediaQuery.sizeOf(context).width;
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: math.max(sirina - 56 - 96, 48)),
-      child: SingleChildScrollView(
-        key: const ValueKey('orodja-zgoraj'),
-        scrollDirection: Axis.horizontal,
-        reverse: true,
-        child: Row(mainAxisSize: MainAxisSize.min, children: gumbi),
-      ),
-    );
-  }
-
   /// PDF čez cel zaslon (nastavitev): brez vrstic, dokler ne riše ali išče.
   bool get _celZaslon =>
       Nastavitve.aplikacija.pdfCelZaslon &&
@@ -1493,39 +1478,43 @@ class _PesemZaslonState extends State<PesemZaslon> {
         ],
       ),
       actions: [
-        const CelozaslonskoGumb(),
-        _pomicnaOrodja(context, [
-          if (NadzornaGumb.smiseln && widget.spil != null) NadzornaGumb(spil: widget.spil!, baza: widget.baza),
-          if (_neshranjenZoom)
-            IconButton(
-              tooltip: _novaPisava != null ? 'Shrani pisavo pesmi za vse' : 'Shrani povečavo za to pesem',
-              icon: const Icon(Icons.save_outlined),
-              onPressed: _shraniZoom,
-            ),
-          // Pesem ima posnetke ali je bila igrana na špilih: do njih tudi brez risanja.
-          if (_posnetki != null &&
-              ((widget.baza.posnetki[p.id]?.isNotEmpty ?? false) || (widget.baza.igranja[p.id]?.isNotEmpty ?? false)))
-            IconButton(
-              tooltip: 'Posnetki',
-              icon: Badge.count(
-                count: widget.baza.posnetki[p.id]?.length ?? 0,
-                isLabelVisible: widget.baza.posnetki[p.id]?.isNotEmpty ?? false,
-                child: const Icon(Icons.mic_none),
+        VrsticaOrodij(
+          kljuc: 'orodja-zgoraj',
+          rezerva: 56 + 84,
+          gumbi: [
+            const CelozaslonskoGumb(),
+            if (NadzornaGumb.smiseln && widget.spil != null) NadzornaGumb(spil: widget.spil!, baza: widget.baza),
+            if (_neshranjenZoom)
+              IconButton(
+                tooltip: _novaPisava != null ? 'Shrani pisavo pesmi za vse' : 'Shrani povečavo za to pesem',
+                icon: const Icon(Icons.save_outlined),
+                onPressed: _shraniZoom,
               ),
-              onPressed: () => _posnetki!(false),
+            // Pesem ima posnetke ali je bila igrana na špilih: do njih tudi brez risanja.
+            if (_posnetki != null &&
+                ((widget.baza.posnetki[p.id]?.isNotEmpty ?? false) || (widget.baza.igranja[p.id]?.isNotEmpty ?? false)))
+              IconButton(
+                tooltip: 'Posnetki',
+                icon: Badge.count(
+                  count: widget.baza.posnetki[p.id]?.length ?? 0,
+                  isLabelVisible: widget.baza.posnetki[p.id]?.isNotEmpty ?? false,
+                  child: const Icon(Icons.mic_none),
+                ),
+                onPressed: () => _posnetki!(false),
+              ),
+            ..._orodja(context, Mesto.zgoraj),
+            IkonaNeposlanih(baza: widget.baza, prijava: widget.prijava),
+            RundaGumb(baza: widget.baza),
+            if (widget.spil case final spil?) SpilGumb(spil: spil, baza: widget.baza, prijava: widget.prijava),
+            // Skupina »Več« je vedno skrajno desno (tudi prazna, zaradi nastavitve gumbov).
+            IconButton(
+              key: const ValueKey('skupina-vec'),
+              tooltip: 'Več',
+              icon: const Icon(Icons.expand_circle_down_outlined),
+              onPressed: _odpriSkupino,
             ),
-          ..._orodja(context, Mesto.zgoraj),
-          IkonaNeposlanih(baza: widget.baza, prijava: widget.prijava),
-          const SizedBox(width: 4),
-        ]),
-        // Skupina »Več« je vedno skrajno desno (tudi prazna, zaradi nastavitve gumbov).
-        IconButton(
-          key: const ValueKey('skupina-vec'),
-          tooltip: 'Več',
-          icon: const Icon(Icons.expand_circle_down_outlined),
-          onPressed: _odpriSkupino,
+          ],
         ),
-        if (widget.spil case final spil?) SpilGumb(spil: spil, baza: widget.baza, prijava: widget.prijava),
       ],
       bottom: _zgornjaVrstica(context),
     );

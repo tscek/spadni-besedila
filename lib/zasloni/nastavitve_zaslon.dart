@@ -340,9 +340,9 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                   'Kaj je zgoraj, kaj v vrstici spodaj, kaj v skupini ⌄ (skrajno desno zgoraj) in kaj skrito',
                 ),
               ),
-              // Špil je vedno skrajno desno (za ⌄ pri pesmi in za ⋮ na seznamu).
+              // Runda in Špil sta vedno desno zgoraj (pred ⌄ pri pesmi in pred ⋮ na seznamu).
               for (final o in Orodje.values)
-                if (o != Orodje.spil)
+                if (o != Orodje.spil && o != Orodje.runda)
                   ListTile(
                     title: Text(o.opis),
                     trailing: DropdownButton<Mesto>(
