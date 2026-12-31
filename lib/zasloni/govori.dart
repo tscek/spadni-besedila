@@ -56,12 +56,11 @@ class _GovoriGumbState extends State<GovoriGumb> {
       if (g.jeSredisce) {
         // Središče: kdo govori.
         if (g.govorijo.isEmpty) return const SizedBox.shrink();
-        return Tooltip(
-          message: 'Govori: ${g.govorijo.join(', ')}',
-          child: const Padding(
-            padding: EdgeInsets.all(8),
-            child: Icon(Icons.record_voice_over, color: Colors.red),
-          ),
+        return IconButton(
+          key: const ValueKey('govor-sredisce-ikona'),
+          tooltip: 'Govori: ${g.govorijo.join(', ')} (dotik: podrobnosti zveze)',
+          onPressed: _podrobnosti,
+          icon: const Icon(Icons.record_voice_over, color: Colors.red),
         );
       }
       Widget gumb(VrstaGovora v, IconData ikona, String ime) {
