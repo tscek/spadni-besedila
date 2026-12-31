@@ -252,6 +252,23 @@ void main() {
     await tester.tap(find.text('Makri'));
     await tester.pumpAndSettle();
     expect(find.text('Pavza'), findsOneWidget);
+    // Kopija makra se odpre kot nov makro z imenom »… (kopija)«; korak se da podvojiti.
+    await tester.tap(find.text('Pavza'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('makro-kopiraj')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nov makro'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Pavza (kopija)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('korak-podvoji-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('korak-podvoji-3')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('korak-podvoji-0')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('korak-podvoji-3')), findsOneWidget);
+    expect(find.text('Delay ON'), findsNWidgets(2));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(imeKopije('Pavza', {'pavza (kopija)'}), 'Pavza (kopija 2)');
+    expect(imeKopije('Pavza (kopija)', {}), 'Pavza (kopija)');
     await tester.tap(find.text('Kanali'));
     await tester.pumpAndSettle();
     expect(find.text('Harmonika'), findsOneWidget);

@@ -35,6 +35,19 @@ class MidiUkaz {
     this.xr,
   });
 
+  /// Kopija z novim imenom in brez ID-ja (shrani se kot nov ukaz).
+  MidiUkaz podvojen(String novoIme) => MidiUkaz(
+    skupina: skupina,
+    ime: novoIme,
+    vrsta: vrsta,
+    kanal: kanal,
+    stevilka: stevilka,
+    vrednost: vrednost,
+    izhod: izhod,
+    opombe: opombe,
+    xr: xr,
+  );
+
   /// Ukaz za mešalko XR18 (»XR mute 5 on«): ne gre na MIDI, ampak mešalki prek OSC.
   factory MidiUkaz.xr(String zapis, {String ime = ''}) =>
       MidiUkaz(ime: ime, vrsta: VrstaUkaza.cc, kanal: 1, stevilka: 0, xr: zapis.trim());

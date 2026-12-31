@@ -744,24 +744,48 @@ class MidiKnjiznicaZaslon extends StatelessWidget {
   }
 
   Future<void> _urediUkaz(BuildContext context, MidiUkaz? u) async {
-    final nov = await showDialog<(MidiUkaz, bool)>(
-      context: context,
-      builder: (_) => _UkazDialog(baza: baza, ukaz: u),
-    );
-    if (nov == null || !context.mounted) return;
-    final (ukaz, izbrisi) = nov;
-    await _shrani(context, 'MIDI ukazi', ukaz.vVrstico(), izbrisi: izbrisi);
+    var ukaz = u;
+    while (true) {
+      if (!context.mounted) return;
+      final nov = await showDialog<(MidiUkaz, _Dejanje)>(
+        context: context,
+        builder: (_) => _UkazDialog(baza: baza, ukaz: ukaz),
+      );
+      if (nov == null || !context.mounted) return;
+      final (u2, dejanje) = nov;
+      if (dejanje == _Dejanje.podvoji) {
+        // Kopija se odpre kot nov ukaz; shrani se šele s Shrani.
+        ukaz = u2.podvojen(imeKopije(u2.ime, {for (final x in baza.midi.ukazi) x.ime.toLowerCase()}));
+        continue;
+      }
+      await _shrani(context, 'MIDI ukazi', u2.vVrstico(), izbrisi: dejanje == _Dejanje.izbrisi);
+      return;
+    }
   }
 
   Future<void> _urediMakro(BuildContext context, Makro? m) async {
-    final nov = await Navigator.of(context).push(
-      MaterialPageRoute<(Makro, bool)>(
-        builder: (_) => _MakroZaslon(baza: baza, makro: m),
-      ),
-    );
-    if (nov == null || !context.mounted) return;
-    final (makro, izbrisi) = nov;
-    await _shrani(context, 'Makri', makro.vVrstico(), izbrisi: izbrisi);
+    var makro = m;
+    while (true) {
+      if (!context.mounted) return;
+      final nov = await Navigator.of(context).push(
+        MaterialPageRoute<(Makro, _Dejanje)>(
+          builder: (_) => _MakroZaslon(baza: baza, makro: makro),
+        ),
+      );
+      if (nov == null || !context.mounted) return;
+      final (m2, dejanje) = nov;
+      if (dejanje == _Dejanje.podvoji) {
+        makro = Makro(
+          skupina: m2.skupina,
+          ime: imeKopije(m2.ime, {for (final x in baza.midi.makri) x.ime.toLowerCase()}),
+          koraki: [...m2.koraki],
+          izhod: m2.izhod,
+        );
+        continue;
+      }
+      await _shrani(context, 'Makri', m2.vVrstico(), izbrisi: dejanje == _Dejanje.izbrisi);
+      return;
+    }
   }
 
   String _pesemGumba(MidiGumb g) {
@@ -831,6 +855,18 @@ Widget _poljeIzhoda(TextEditingController vnos, List<String> izhodi) => TextFiel
     ),
   ),
 );
+
+enum _Dejanje { shrani, izbrisi, podvoji }
+
+/// »Ime (kopija)«, ob že obstoječem »Ime (kopija 2)« … (imena primerja brez velikih črk).
+String imeKopije(String ime, Set<String> obstojeca) {
+  final osnova = ime.replaceFirst(RegExp(r' \(kopija( \d+)?\)$'), '');
+  var kandidat = '$osnova (kopija)';
+  for (var i = 2; obstojeca.contains(kandidat.toLowerCase()); i++) {
+    kandidat = '$osnova (kopija $i)';
+  }
+  return kandidat;
+}
 
 class _UkazDialog extends StatefulWidget {
   const _UkazDialog({required this.baza, this.ukaz});
@@ -940,7 +976,19 @@ class _UkazDialogState extends State<_UkazDialog> {
       ),
       actions: [
         if (widget.ukaz != null && smeUrejati)
-          TextButton(onPressed: () => Navigator.pop(context, (widget.ukaz!, true)), child: const Text('Izbriši')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, (widget.ukaz!, _Dejanje.izbrisi)),
+            child: const Text('Izbriši'),
+          ),
+        if (widget.ukaz != null && widget.ukaz!.id.isNotEmpty && smeUrejati)
+          TextButton(
+            key: const ValueKey('ukaz-podvoji'),
+            onPressed: () {
+              final u = _ukaz();
+              if (u != null) Navigator.pop(context, (u, _Dejanje.podvoji));
+            },
+            child: const Text('Podvoji'),
+          ),
         TextButton(
           onPressed: () {
             final u = _ukaz();
@@ -953,7 +1001,7 @@ class _UkazDialogState extends State<_UkazDialog> {
           FilledButton(
             onPressed: () {
               final u = _ukaz();
-              if (u != null) Navigator.pop(context, (u, false));
+              if (u != null) Navigator.pop(context, (u, _Dejanje.shrani));
             },
             child: const Text('Shrani'),
           ),
@@ -1121,12 +1169,19 @@ class _MakroZaslonState extends State<_MakroZaslon> {
             icon: const Icon(Icons.play_arrow),
             onPressed: () => preizkusiMidi(context, k, _koraki.join('; ')),
           ),
-          if ((widget.makro?.id ?? '').isNotEmpty && smeUrejati)
+          if ((widget.makro?.id ?? '').isNotEmpty && smeUrejati) ...[
+            IconButton(
+              key: const ValueKey('makro-kopiraj'),
+              tooltip: 'Kopiraj makro',
+              icon: const Icon(Icons.copy),
+              onPressed: () => Navigator.pop(context, (_makro, _Dejanje.podvoji)),
+            ),
             IconButton(
               tooltip: 'Izbriši makro',
               icon: const Icon(Icons.delete_outline),
-              onPressed: () => Navigator.pop(context, (widget.makro!, true)),
+              onPressed: () => Navigator.pop(context, (widget.makro!, _Dejanje.izbrisi)),
             ),
+          ],
           if (smeUrejati)
             TextButton(
               onPressed: () {
@@ -1134,7 +1189,7 @@ class _MakroZaslonState extends State<_MakroZaslon> {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vpiši ime makra.')));
                   return;
                 }
-                Navigator.pop(context, (_makro, false));
+                Navigator.pop(context, (_makro, _Dejanje.shrani));
               },
               child: const Text('Shrani'),
             ),
@@ -1170,6 +1225,12 @@ class _MakroZaslonState extends State<_MakroZaslon> {
                     tooltip: 'Gor',
                     icon: const Icon(Icons.arrow_upward),
                     onPressed: i == 0 ? null : () => setState(() => _koraki.insert(i - 1, _koraki.removeAt(i))),
+                  ),
+                  IconButton(
+                    key: ValueKey('korak-podvoji-$i'),
+                    tooltip: 'Podvoji',
+                    icon: const Icon(Icons.copy),
+                    onPressed: () => setState(() => _koraki.insert(i + 1, _koraki[i])),
                   ),
                   IconButton(
                     tooltip: 'Odstrani',
