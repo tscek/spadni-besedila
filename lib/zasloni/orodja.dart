@@ -13,6 +13,7 @@ import '../snemanje.dart';
 import '../spil/spil.dart';
 import '../zvok_spila.dart';
 import 'fx_panel.dart';
+import 'nadzorna_plosca.dart' show NadzornaGumb;
 import 'glasba_vrstica.dart';
 import 'midi_zaslon.dart';
 import 'mikser_okno.dart';
@@ -480,6 +481,7 @@ class OrodjaSeznama extends StatelessWidget {
     listenable: Listenable.merge([Nastavitve.aplikacija, Midi.aplikacija, ZvokSpila.aplikacija]),
     builder: (context, _) {
       final gumbi = [
+        if (NadzornaGumb.smiseln) NadzornaGumb(spil: spil, baza: baza),
         for (final o in Nastavitve.aplikacija.orodjaNa(Mesto.zgoraj))
           ...switch (o) {
             Orodje.spil => [SpilGumb(spil: spil, baza: baza, prijava: prijava)],

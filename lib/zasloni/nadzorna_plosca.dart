@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../baza.dart';
@@ -200,6 +201,24 @@ class NadzornaPlosca extends StatefulWidget {
 
   @override
   State<NadzornaPlosca> createState() => _NadzornaPloscaState();
+}
+
+/// Windows: gumb za Nadzorno ploščo skrajno levo v orodni vrstici (seznam in pesem).
+class NadzornaGumb extends StatelessWidget {
+  const NadzornaGumb({super.key, required this.spil, required this.baza});
+
+  final Spil spil;
+  final Baza baza;
+
+  static bool get smiseln => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    key: const ValueKey('nadzorna-gumb'),
+    tooltip: 'Nadzorna plošča',
+    icon: const Icon(Icons.dashboard_outlined),
+    onPressed: () => NadzornaPlosca.odpri(Navigator.of(context), spil: spil, baza: baza),
+  );
 }
 
 const _ozadje = Color(0xFF0E1116);

@@ -1495,6 +1495,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
       actions: [
         const CelozaslonskoGumb(),
         _pomicnaOrodja(context, [
+          if (NadzornaGumb.smiseln && widget.spil != null) NadzornaGumb(spil: widget.spil!, baza: widget.baza),
           if (_neshranjenZoom)
             IconButton(
               tooltip: _novaPisava != null ? 'Shrani pisavo pesmi za vse' : 'Shrani povečavo za to pesem',
