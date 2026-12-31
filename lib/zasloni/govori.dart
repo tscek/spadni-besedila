@@ -69,7 +69,7 @@ class _NastavitveGovoraState extends State<NastavitveGovora> {
 
   Future<(List<({String id, String ime})>, List<({String id, String ime})>)> _nalozi() async {
     final p = Govor.aplikacija.prenos;
-    return (await p.naprave('audioinput'), await p.naprave('audiooutput'));
+    return Nastavitve.aplikacija.varnoZvok(() async => (await p.naprave('audioinput'), await p.naprave('audiooutput')));
   }
 
   Widget _izbira(
@@ -116,6 +116,16 @@ class _NastavitveGovoraState extends State<NastavitveGovora> {
               final (vhodi, izhodi) = s.data!;
               return Column(
                 children: [
+                  if (n.govorSeJeSesul)
+                    const ListTile(
+                      key: ValueKey('govor-sesul'),
+                      leading: Icon(Icons.warning_amber),
+                      title: Text('Zadnjič se je zvočna naprava ob nastavljanju zataknila'),
+                      subtitle: Text(
+                        'Govor prek te naprave in izhod sta zato izklopljena. Posodobi gonilnik zvočne kartice '
+                        '(za XR18: Behringer X-AIR USB) ali izberi drug izhod.',
+                      ),
+                    ),
                   _izbira('Mikrofon za Govori', n.govorMikrofon, vhodi, n.nastaviGovorMikrofon),
                   if (Govor.sredisceMozno) ...[
                     SwitchListTile(
@@ -131,7 +141,9 @@ class _NastavitveGovoraState extends State<NastavitveGovora> {
                     if (n.govorSredisce) ...[
                       _izbira('Izhod za govor (npr. XR18 USB)', n.govorIzhod, izhodi, (id) {
                         n.nastaviGovorIzhod(id);
-                        if (id.isNotEmpty) Govor.aplikacija.prenos.izberiIzhod(id).catchError((_) {});
+                        if (id.isNotEmpty) {
+                          n.varnoZvok(() => Govor.aplikacija.prenos.izberiIzhod(id)).catchError((_) {});
+                        }
                       }),
                       _izbira('Vir za Poslušaj (npr. XR18 USB)', n.govorVir, vhodi, n.nastaviGovorVir),
                     ],

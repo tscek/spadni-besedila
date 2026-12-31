@@ -157,12 +157,13 @@ class Govor extends ChangeNotifier {
   final Map<String, ({PovezavaGovora p, VrstaGovora v, String ime})> _seje = {};
 
   /// Vodja je začel: objavi, ali ima središče, in nastavi izhod za govor.
+  /// Izhod se nastavi šele ob prvem govoru (ne ob zagonu), da gonilnik ne more ustaviti zagona.
   void zacniSredisce() {
-    if (jeSredisce && Nastavitve.aplikacija.govorIzhod.isNotEmpty) {
-      prenos.izberiIzhod(Nastavitve.aplikacija.govorIzhod).catchError((_) {});
-    }
+    _izhodNastavljen = false;
     objavi();
   }
+
+  bool _izhodNastavljen = false;
 
   void objavi() => vsem?.call({
     'vrsta': 'govor',
@@ -185,7 +186,14 @@ class Govor extends ChangeNotifier {
         }
         final v = VrstaGovora.values.where((x) => x.name == u['v']).firstOrNull ?? VrstaGovora.govori;
         try {
-          final (p, odg) = await prenos.sprejmi(v, u['sdp']?.toString() ?? '', vir: Nastavitve.aplikacija.govorVir);
+          final n = Nastavitve.aplikacija;
+          final (p, odg) = await n.varnoZvok(() async {
+            if (!_izhodNastavljen && n.govorIzhod.isNotEmpty) {
+              await prenos.izberiIzhod(n.govorIzhod).catchError((_) {});
+              _izhodNastavljen = true;
+            }
+            return prenos.sprejmi(v, u['sdp']?.toString() ?? '', vir: n.govorVir);
+          });
           _seje[od] = (p: p, v: v, ime: u['ime']?.toString() ?? '');
           vsem?.call({'vrsta': 'govorOdgovor', 'za': od, 'sdp': odg});
           objavi();

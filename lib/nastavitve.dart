@@ -212,6 +212,7 @@ class Nastavitve extends ChangeNotifier {
   static const _govorIzhod = 'govor_izhod';
   static const _govorVir = 'govor_vir';
   static const _govorMikrofon = 'govor_mikrofon';
+  static const _govorPreizkus = 'govor_preizkus';
   static const _mikserIp = 'mikser_ip';
   static const _mikserTu = 'mikser_tu';
   static const _mikserTrakovi = 'mikser_trakovi';
@@ -371,7 +372,7 @@ class Nastavitve extends ChangeNotifier {
   bool fxMidiTu = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   /// Govori in Poslušaj gredo prek te naprave (Windows ob mešalki): govor na [govorIzhod], poslušanje z [govorVir].
-  bool govorSredisce = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+  bool govorSredisce = false;
 
   /// Zvočna naprava (ID) za govor v in-ear (npr. USB izhod XR18); prazno = privzeta.
   String govorIzhod = '';
@@ -388,6 +389,21 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviGovorVir(String id) => _nastavi(() => govorVir = id, (p) => p.setString(_govorVir, id));
   Future<void> nastaviGovorMikrofon(String id) =>
       _nastavi(() => govorMikrofon = id, (p) => p.setString(_govorMikrofon, id));
+
+  /// Zvočni gonilnik lahko ob odpiranju naprave obtiči ali sesuje računalnik. Pred tem se zapiše oznaka,
+  /// po uspehu izbriše; če ob zagonu še obstaja, se središče in izhod za govor izklopita.
+  Future<T> varnoZvok<T>(Future<T> Function() f) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(_govorPreizkus, true);
+    try {
+      return await f();
+    } finally {
+      await p.remove(_govorPreizkus);
+    }
+  }
+
+  /// Ob zagonu: zadnje odpiranje zvočne naprave za govor se ni končalo.
+  bool govorSeJeSesul = false;
 
   Future<void> nastaviFxMidiTu(bool da) => _nastavi(() => fxMidiTu = da, (p) => p.setBool(_fxMidiTu, da));
 
@@ -605,6 +621,14 @@ class Nastavitve extends ChangeNotifier {
     govorIzhod = p.getString(_govorIzhod) ?? '';
     govorVir = p.getString(_govorVir) ?? '';
     govorMikrofon = p.getString(_govorMikrofon) ?? '';
+    if (p.getBool(_govorPreizkus) ?? false) {
+      govorSeJeSesul = true;
+      govorSredisce = false;
+      govorIzhod = '';
+      await p.setBool(_govorSredisce, false);
+      await p.setString(_govorIzhod, '');
+      await p.remove(_govorPreizkus);
+    }
     mikserIp = p.getString(_mikserIp) ?? d.mikserIp;
     mikserTu = p.getBool(_mikserTu) ?? d.mikserTu;
     mikserTrakovi = p.getStringList(_mikserTrakovi) ?? d.mikserTrakovi;

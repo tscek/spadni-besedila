@@ -69,11 +69,14 @@ void main() {
 
     vodja.zacniSredisce();
     await _malo();
-    expect(prenosVodje.izhod, 'usb-xr18');
+    // Izhod se ob zagonu ne odpre (gonilnik bi lahko ustavil zagon), šele ob prvem govoru.
+    expect(prenosVodje.izhod, isNull);
     expect(clan.mogoce, isTrue);
 
     await clan.preklopi(VrstaGovora.govori);
     await _malo();
+    expect(prenosVodje.izhod, 'usb-xr18');
+    expect((await SharedPreferences.getInstance()).getBool('govor_preizkus'), isNull);
     expect(clan.aktivno, VrstaGovora.govori);
     expect(clan.povezujem, isFalse);
     expect(prenosClana.povezave.single.odgovor, 'answer:offer:govori');
@@ -91,6 +94,19 @@ void main() {
     await _malo();
     expect(clan.aktivno, isNull);
     expect(prenosVodje.povezave.last.zaprta, isTrue);
+  });
+
+  test('zvočna naprava se je ob odpiranju zataknila: ob naslednjem zagonu sta središče in izhod izklopljena', () async {
+    SharedPreferences.setMockInitialValues({'govor_sredisce': true, 'govor_izhod': 'usb-xr18', 'govor_preizkus': true});
+    final n = Nastavitve();
+    await n.nalozi();
+    expect(n.govorSeJeSesul, isTrue);
+    expect(n.govorSredisce, isFalse);
+    expect(n.govorIzhod, '');
+    final n2 = Nastavitve();
+    await n2.nalozi();
+    expect(n2.govorSeJeSesul, isFalse);
+    expect(n2.govorSredisce, isFalse);
   });
 
   test('vodja brez središča (npr. telefon): član dobi napako, nič ne ostane odprto', () async {
