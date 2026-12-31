@@ -4,3 +4,6 @@ Future<void> namestiWindows(String url, void Function(int odstotek) napredek) as
 
 /// V brskalniku ni namestitve.
 Future<bool> dokoncajNamestitev(List<String> argumenti) async => false;
+
+/// V brskalniku ni datoteke nastavitev.
+Future<bool> popraviNastavitve() async => false;

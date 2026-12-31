@@ -39,6 +39,7 @@ Future<void> main(List<String> argumenti) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Windows: nova različica iz začasne mape zamenja datoteke in zažene posodobljeno aplikacijo.
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) await dokoncajNamestitev(argumenti);
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) await popraviNastavitve();
   await zacniCelozaslonsko();
   final prijava = Prijava();
   final baza = Baza();

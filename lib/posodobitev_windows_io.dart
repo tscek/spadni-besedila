@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 /// Prenese ZIP nove različice, ga razpakira in z majhnim skriptom PowerShell zamenja datoteke,
 /// ko se aplikacija zapre; nato jo spet zažene. [napredek] dobi odstotke prenosa.
@@ -132,4 +134,24 @@ void _pocisti() {
       }
     }
   } catch (_) {}
+}
+
+/// Windows: če je datoteka nastavitev pokvarjena (npr. modri zaslon med pisanjem, same ničle), se aplikacija
+/// ne bi zagnala. Datoteko preimenuje v .pokvarjena-… in začne z osnovnimi nastavitvami. Vrne true, če je popravila.
+/// Pokliče se pred prvim branjem nastavitev.
+Future<bool> popraviNastavitve([Directory? mapa]) async {
+  try {
+    mapa ??= await getApplicationSupportDirectory();
+    final f = File('${mapa.path}${Platform.pathSeparator}shared_preferences.json');
+    if (!await f.exists()) return false;
+    try {
+      final vsebina = await f.readAsString();
+      if (vsebina.isEmpty || jsonDecode(vsebina) is Map) return false;
+    } catch (_) {}
+    await f.rename('${f.path}.pokvarjena-${DateTime.now().millisecondsSinceEpoch}');
+    _zapisi('Pokvarjene nastavitve, začenjam z osnovnimi');
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
