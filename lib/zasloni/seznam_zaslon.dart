@@ -401,7 +401,7 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
                     : const Icon(Icons.sync),
                 onPressed: baza.osvezujem ? null : _osvezi,
               ),
-              if (baza.vloge.isNotEmpty)
+              if (baza.smeTehnik)
                 IconButton(
                   key: const ValueKey('odpri-tehnika'),
                   tooltip: 'Tonski tehnik',

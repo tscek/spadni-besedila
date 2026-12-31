@@ -558,14 +558,21 @@ class Skupina {
 }
 
 class Vloga {
-  Vloga({required this.skupina, required this.vloga, required this.smeVoditi});
+  Vloga({required this.skupina, required this.vloga, required this.smeVoditi, this.tehnik = false});
 
-  factory Vloga.izVrstice(Zapis r) =>
-      Vloga(skupina: besedilo(r['Skupina']), vloga: besedilo(r['Vloga']), smeVoditi: daNe(r['Sme voditi']));
+  factory Vloga.izVrstice(Zapis r) => Vloga(
+    skupina: besedilo(r['Skupina']),
+    vloga: besedilo(r['Vloga']),
+    smeVoditi: daNe(r['Sme voditi']),
+    tehnik: daNe(r['Tonski tehnik']),
+  );
 
   final String skupina;
   final String vloga;
   final bool smeVoditi;
+
+  /// Stolpec Tonski tehnik na listu Vloge: član ima poleg svoje vloge še pogled tonskega tehnika.
+  final bool tehnik;
 }
 
 String poenostavi(String s) {

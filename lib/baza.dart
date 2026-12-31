@@ -113,7 +113,7 @@ class Baza extends ChangeNotifier {
   /// Null, če ga skripta ne pošlje (ni administrator ali starejša skripta).
   ({
     List<({String id, String ime, bool dostop, List<String> zasedbe})> clani,
-    List<({String clan, String skupina, String vloga, bool smeVoditi})> vloge,
+    List<({String clan, String skupina, String vloga, bool smeVoditi, bool tehnik})> vloge,
   })?
   get urejanjeClanov {
     final u = _podatki['urejanjeClanov'];
@@ -137,6 +137,7 @@ class Baza extends ChangeNotifier {
               skupina: besedilo(v['Skupina']),
               vloga: besedilo(v['Vloga']),
               smeVoditi: daNe(v['Sme voditi']),
+              tehnik: daNe(v['Tonski tehnik']),
             ),
       ],
     );
@@ -829,6 +830,9 @@ class Baza extends ChangeNotifier {
   bool get jeTonskiTehnik => vloge.isNotEmpty && vloge.every((v) => v.vloga == vlogaTehnika);
 
   static const vlogaTehnika = 'Tonski tehnik';
+
+  /// Gumb za pogled tonskega tehnika: administrator in člani s kljukico Tonski tehnik.
+  bool get smeTehnik => jeAdministrator || vloge.any((v) => v.tehnik || v.vloga == vlogaTehnika);
 
   /// Nastavitve špila (administrator): ali vsak obrne pesem za vse, tudi neprijavljene naprave.
   ({bool vsi, bool neprijavljeni}) get obracanje {

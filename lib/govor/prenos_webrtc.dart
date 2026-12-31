@@ -119,11 +119,39 @@ class PrenosWebRtc implements PrenosGovora {
   }
 }
 
-class _Povezava implements PovezavaGovora {
-  _Povezava(this.pc, this.tok);
+class _Povezava extends PovezavaGovora {
+  _Povezava(this.pc, this.tok) {
+    pc.onIceConnectionState = (s) {
+      _zveza.value = switch (s) {
+        RTCIceConnectionState.RTCIceConnectionStateChecking => 'povezujem',
+        RTCIceConnectionState.RTCIceConnectionStateConnected ||
+        RTCIceConnectionState.RTCIceConnectionStateCompleted => 'povezano',
+        RTCIceConnectionState.RTCIceConnectionStateFailed ||
+        RTCIceConnectionState.RTCIceConnectionStateDisconnected => 'ni zveze',
+        _ => _zveza.value,
+      };
+    };
+  }
 
   final RTCPeerConnection pc;
   final MediaStream? tok;
+  final _zveza = ValueNotifier('');
+
+  @override
+  ValueListenable<String> get zveza => _zveza;
+
+  @override
+  Future<String> opis() async {
+    var prejeto = 0, poslano = 0;
+    try {
+      for (final r in await pc.getStats()) {
+        if (r.type == 'inbound-rtp') prejeto += (r.values['bytesReceived'] as num?)?.toInt() ?? 0;
+        if (r.type == 'outbound-rtp') poslano += (r.values['bytesSent'] as num?)?.toInt() ?? 0;
+      }
+    } catch (_) {}
+    final z = _zveza.value.isEmpty ? 'brez stanja' : _zveza.value;
+    return '$z, prejeto ${prejeto ~/ 1024} kB, poslano ${poslano ~/ 1024} kB';
+  }
 
   @override
   Future<void> zapri() async {

@@ -36,7 +36,7 @@ class _ClaniVlogeZaslonState extends State<ClaniVlogeZaslon> {
       for (final z in zasedbe)
         z:
             u.vloge.where((v) => v.clan == c.id && v.skupina == z).firstOrNull ??
-            (clan: c.id, skupina: z, vloga: '', smeVoditi: false),
+            (clan: c.id, skupina: z, vloga: '', smeVoditi: false, tehnik: false),
     };
     var dostop = c.dostop;
     final shrani = await showDialog<bool>(
@@ -71,7 +71,13 @@ class _ClaniVlogeZaslonState extends State<ClaniVlogeZaslon> {
                       ],
                       onChanged: (v) => nastavi(() {
                         final s = vloge[z]!;
-                        vloge[z] = (clan: s.clan, skupina: s.skupina, vloga: v ?? '', smeVoditi: s.smeVoditi);
+                        vloge[z] = (
+                          clan: s.clan,
+                          skupina: s.skupina,
+                          vloga: v ?? '',
+                          smeVoditi: s.smeVoditi,
+                          tehnik: s.tehnik,
+                        );
                       }),
                     ),
                   ),
@@ -83,7 +89,31 @@ class _ClaniVlogeZaslonState extends State<ClaniVlogeZaslon> {
                         ? null
                         : (v) => nastavi(() {
                             final s = vloge[z]!;
-                            vloge[z] = (clan: s.clan, skupina: s.skupina, vloga: s.vloga, smeVoditi: v ?? false);
+                            vloge[z] = (
+                              clan: s.clan,
+                              skupina: s.skupina,
+                              vloga: s.vloga,
+                              smeVoditi: v ?? false,
+                              tehnik: s.tehnik,
+                            );
+                          }),
+                  ),
+                  CheckboxListTile(
+                    key: ValueKey('clan-tehnik-$z'),
+                    title: const Text('Tonski tehnik'),
+                    subtitle: const Text('Gumb 🎧 za pogled tonskega tehnika (mešalka čez cel zaslon)'),
+                    value: vloge[z]!.tehnik,
+                    onChanged: vloge[z]!.vloga.isEmpty
+                        ? null
+                        : (v) => nastavi(() {
+                            final s = vloge[z]!;
+                            vloge[z] = (
+                              clan: s.clan,
+                              skupina: s.skupina,
+                              vloga: s.vloga,
+                              smeVoditi: s.smeVoditi,
+                              tehnik: v ?? false,
+                            );
                           }),
                   ),
                 ],
@@ -107,7 +137,8 @@ class _ClaniVlogeZaslonState extends State<ClaniVlogeZaslon> {
     try {
       final api = Api(widget.prijava.zeton);
       await api.shraniClanVloge(c.id, [
-        for (final v in vloge.values) {'skupina': v.skupina, 'vloga': v.vloga, 'smeVoditi': v.smeVoditi},
+        for (final v in vloge.values)
+          {'skupina': v.skupina, 'vloga': v.vloga, 'smeVoditi': v.smeVoditi, 'tehnik': v.tehnik},
       ], dostop: dostop == c.dostop ? null : dostop);
       sporocila.showSnackBar(SnackBar(content: Text('Shranjeno: ${c.ime}. Osvežujem …')));
       await baza.osvezi(api);
@@ -160,7 +191,7 @@ class _ClaniVlogeZaslonState extends State<ClaniVlogeZaslon> {
                       for (final v in u.vloge)
                         if (v.clan == c.id) v.skupina,
                     })
-                      '${_imeZasedbe(z)}: ${u.vloge.where((v) => v.clan == c.id && v.skupina == z).map((v) => '${v.vloga}${v.smeVoditi ? ' (vodi)' : ''}').firstOrNull ?? 'brez vloge'}',
+                      '${_imeZasedbe(z)}: ${u.vloge.where((v) => v.clan == c.id && v.skupina == z).map((v) => '${v.vloga}${v.smeVoditi ? ' (vodi)' : ''}${v.tehnik ? ' (tehnik)' : ''}').firstOrNull ?? 'brez vloge'}',
                   ].join(' · '),
                 ),
                 trailing: const Icon(Icons.edit_outlined),

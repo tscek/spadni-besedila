@@ -4,8 +4,49 @@ import '../govor/govor.dart';
 import '../nastavitve.dart';
 
 /// Gumba Govori (mikrofon v in-ear) in Poslušaj (zvok z mize v slušalke). Na središču (vodja ob mešalki) ju ni.
-class GovoriGumb extends StatelessWidget {
+class GovoriGumb extends StatefulWidget {
   const GovoriGumb({super.key});
+
+  @override
+  State<GovoriGumb> createState() => _GovoriGumbState();
+}
+
+class _GovoriGumbState extends State<GovoriGumb> {
+  String? _prikazana;
+
+  @override
+  void initState() {
+    super.initState();
+    Govor.aplikacija.addListener(_napaka);
+  }
+
+  @override
+  void dispose() {
+    Govor.aplikacija.removeListener(_napaka);
+    super.dispose();
+  }
+
+  /// Napaka lahko pride kasneje (zveza se ne vzpostavi): pokaže se enkrat.
+  void _napaka() {
+    final n = Govor.aplikacija.napaka;
+    if (n == null || n == _prikazana || !mounted) return;
+    _prikazana = n;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(n)));
+  }
+
+  Future<void> _podrobnosti() async {
+    final g = Govor.aplikacija;
+    final opis = g.jeSredisce ? (await g.opisSej()).join('\n') : await g.opisMoje();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Zvočna zveza'),
+        content: Text(opis.isEmpty ? 'Ni aktivne zveze.' : opis),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Zapri'))],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -30,18 +71,22 @@ class GovoriGumb extends StatelessWidget {
           tooltip: !g.mogoce
               ? '$ime: vodja nima zvoka za govor (Windows z mešalko)'
               : tece
-              ? '$ime (vklopljeno, dotik izklopi)'
+              ? '$ime (${g.zveza.isEmpty ? 'vklopljeno' : g.zveza}, dotik izklopi)'
               : ime,
           isSelected: tece,
-          onPressed: () async {
-            await g.preklopi(v);
-            if (g.napaka case final n? when context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n)));
-            }
+          onPressed: () {
+            _prikazana = null;
+            g.preklopi(v);
           },
+          onLongPress: _podrobnosti,
           icon: tece && g.povezujem
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : Icon(ikona, color: tece ? Colors.red : (g.mogoce ? null : Theme.of(context).disabledColor)),
+              : Icon(
+                  ikona,
+                  color: tece
+                      ? (g.zveza == 'povezano' ? Colors.red : Colors.orange)
+                      : (g.mogoce ? null : Theme.of(context).disabledColor),
+                ),
         );
       }
 

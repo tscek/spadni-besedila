@@ -13,6 +13,12 @@ enum VrstaGovora { govori, poslusaj }
 /// Ena zvočna povezava (WebRTC) med napravo in središčem.
 abstract class PovezavaGovora {
   Future<void> zapri();
+
+  /// Stanje zveze: '' (še ni), 'povezujem', 'povezano', 'ni zveze'.
+  ValueListenable<String> get zveza => ValueNotifier('');
+
+  /// Za iskanje napak: stanje in koliko zvoka je šlo prek zveze.
+  Future<String> opis() async => zveza.value;
 }
 
 /// Zvočni prenos (v aplikaciji WebRTC, v testih ponaredek).
@@ -116,6 +122,7 @@ class Govor extends ChangeNotifier {
 
   Future<void> ustavi() async {
     _cas?.cancel();
+    zveza = '';
     final p = _moja;
     final bilo = aktivno;
     _moja = null;
@@ -145,12 +152,47 @@ class Govor extends ChangeNotifier {
       await prenos.odgovor(p, j['sdp'] as String);
       povezujem = false;
       _cas?.cancel();
+      _spremljaj(p);
     } catch (e) {
       napaka = 'Zvok ne deluje: $e';
       await ustavi();
     }
     notifyListeners();
   }
+
+  /// Stanje zvočne zveze moje povezave (za gumb).
+  String zveza = '';
+
+  void _spremljaj(PovezavaGovora p) {
+    void spremeni() {
+      if (_moja != p) return;
+      zveza = p.zveza.value;
+      if (zveza == 'ni zveze') {
+        napaka = 'Zvočna zveza z vodjo ni vzpostavljena (požarni zid na PC-ju ali omrežje).';
+        ustavi();
+      }
+      notifyListeners();
+    }
+
+    p.zveza.addListener(spremeni);
+    spremeni();
+    // Če se v 10 s ne poveže, je zveza neuspešna.
+    Timer(const Duration(seconds: 10), () {
+      if (_moja == p && zveza != 'povezano') {
+        napaka = 'Zvočna zveza z vodjo se ni vzpostavila v 10 s (požarni zid na PC-ju ali omrežje).';
+        ustavi();
+      }
+    });
+  }
+
+  /// Opis moje zveze (dolg pritisk na gumb).
+  Future<String> opisMoje() async => (await _moja?.opis()) ?? '';
+
+  /// Središče: opis vseh povezav (za nastavitve, iskanje napak).
+  Future<List<String>> opisSej() async => [
+    for (final s in _seje.values)
+      '${s.ime.isEmpty ? '?' : s.ime} (${s.v == VrstaGovora.govori ? 'govori' : 'posluša'}): ${await s.p.opis()}',
+  ];
 
   // ---------- Središče ----------
 

@@ -1,10 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spadni_besedila/govor/govor.dart';
 import 'package:spadni_besedila/nastavitve.dart';
 
-class _Povezava implements PovezavaGovora {
+class _Povezava extends PovezavaGovora {
   _Povezava(this.ime);
+
+  final _zveza = ValueNotifier('povezano');
+
+  @override
+  ValueListenable<String> get zveza => _zveza;
+
   final String ime;
   bool zaprta = false;
   String? odgovor;
@@ -94,6 +101,28 @@ void main() {
     await _malo();
     expect(clan.aktivno, isNull);
     expect(prenosVodje.povezave.last.zaprta, isTrue);
+  });
+
+  test('zveza se ne vzpostavi: član dobi napako in povezava se zapre', () async {
+    final mozno = Govor.sredisceMozno;
+    Govor.sredisceMozno = true;
+    addTearDown(() => Govor.sredisceMozno = mozno);
+    Nastavitve.aplikacija.govorSredisce = true;
+    final prenosClana = _Prenos();
+    final vodja = Govor(prenos: _Prenos());
+    final clan = Govor(prenos: prenosClana)..mojeIme = () => 'Matej';
+    vodja.vsem = (j) => clan.odVodje(j);
+    clan.vodji = (u) => vodja.odSledilca(u);
+    vodja.zacniSredisce();
+    await _malo();
+    await clan.preklopi(VrstaGovora.govori);
+    await _malo();
+    expect(clan.aktivno, VrstaGovora.govori);
+    prenosClana.povezave.single._zveza.value = 'ni zveze';
+    await _malo();
+    expect(clan.aktivno, isNull);
+    expect(clan.napaka, contains('ni vzpostavljena'));
+    expect(prenosClana.povezave.single.zaprta, isTrue);
   });
 
   test('zvočna naprava se je ob odpiranju zataknila: ob naslednjem zagonu sta središče in izhod izklopljena', () async {
