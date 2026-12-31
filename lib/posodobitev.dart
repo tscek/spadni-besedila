@@ -15,7 +15,7 @@ class Posodobitev extends ChangeNotifier {
   /// Odjemalec za GitHub (v testih ponarejen).
   final http.Client? github;
 
-  /// Javne gradnje za Windows (ZIP je prevelik za nalaganje prek skripte na Drive).
+  /// Javne gradnje (ZIP in APK sta prevelika za nalaganje prek skripte na Drive).
   static const izdaje = 'https://api.github.com/repos/tscek/spadni-besedila/releases?per_page=30';
 
   int? trenutna;
@@ -34,7 +34,7 @@ class Posodobitev extends ChangeNotifier {
     if (kIsWeb || (defaultTargetPlatform != TargetPlatform.android && !_windows)) return;
     try {
       trenutna = int.tryParse((await PackageInfo.fromPlatform()).buildNumber);
-      if (_windows && await preveriGithub()) return;
+      if (await preveriGithub(windows: _windows)) return;
       final odg = await api.verzija(platforma: _windows ? 'windows' : null);
       // Stara skripta ne pozna Windows in vrne različico APK-ja.
       if (_windows && odg['platforma'] != 'windows') return;
@@ -46,10 +46,12 @@ class Posodobitev extends ChangeNotifier {
     }
   }
 
-  /// Najnovejša gradnja za Windows s strani Releases na GitHubu (oznaka windows-<številka>).
-  /// Vrne false, če GitHub ni dosegljiv (takrat vpraša skripto).
+  /// Najnovejša gradnja s strani Releases na GitHubu: Windows (oznaka windows-<številka>, ZIP) ali
+  /// Android (build-<številka>, manjši APK za arm64, sicer splošni). Vrne false, če GitHub ni dosegljiv
+  /// (takrat vpraša skripto).
   @visibleForTesting
-  Future<bool> preveriGithub() async {
+  Future<bool> preveriGithub({bool windows = true}) async {
+    final predpona = windows ? 'windows-' : 'build-';
     final odjemalec = github ?? http.Client();
     try {
       final odg = await odjemalec
@@ -60,12 +62,13 @@ class Posodobitev extends ChangeNotifier {
       String? url;
       for (final izdaja in jsonDecode(utf8.decode(odg.bodyBytes)) as List) {
         final oznaka = '${izdaja['tag_name']}';
-        if (!oznaka.startsWith('windows-')) continue;
-        final n = int.tryParse(oznaka.substring(8));
-        final zip = ((izdaja['assets'] as List?) ?? const [])
-            .map((a) => '${a['browser_download_url']}')
-            .where((u) => u.endsWith('.zip'))
-            .firstOrNull;
+        if (!oznaka.startsWith(predpona)) continue;
+        final n = int.tryParse(oznaka.substring(predpona.length));
+        final naslovi = ((izdaja['assets'] as List?) ?? const []).map((a) => '${a['browser_download_url']}');
+        final zip = windows
+            ? naslovi.where((u) => u.endsWith('.zip')).firstOrNull
+            : naslovi.where((u) => u.endsWith('-arm64.apk')).firstOrNull ??
+                  naslovi.where((u) => u.endsWith('.apk')).firstOrNull;
         if (n == null || zip == null || (najvecja != null && n <= najvecja)) continue;
         najvecja = n;
         url = zip;

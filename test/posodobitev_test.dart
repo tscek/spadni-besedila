@@ -40,6 +40,39 @@ void main() {
     expect(p.naVoljo, isTrue);
   });
 
+  test('Android: APK za arm64 z GitHub Releases', () async {
+    final p = Posodobitev(
+      github: MockClient(
+        (r) async => http.Response(
+          jsonEncode([
+            {
+              'tag_name': 'windows-110',
+              'assets': [
+                {'browser_download_url': 'https://x/w110.zip'},
+              ],
+            },
+            {
+              'tag_name': 'build-139',
+              'assets': [
+                {'browser_download_url': 'https://x/s-139.apk'},
+                {'browser_download_url': 'https://x/s-139-arm64.apk'},
+              ],
+            },
+            {
+              'tag_name': 'build-138',
+              'assets': [
+                {'browser_download_url': 'https://x/s-138.apk'},
+              ],
+            },
+          ]),
+          200,
+        ),
+      ),
+    )..trenutna = 138;
+    expect(await p.preveriGithub(windows: false), isTrue);
+    expect(p.nova, 139);
+  });
+
   test('GitHub nedosegljiv: vpraša skripto', () async {
     final p = Posodobitev(github: MockClient((r) async => http.Response('', 403)));
     expect(await p.preveriGithub(), isFalse);

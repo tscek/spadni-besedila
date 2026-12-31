@@ -64,7 +64,7 @@ jobs:
       - name: Ime datoteke
         run: cp build/app/outputs/flutter-apk/app-release.apk "spadni-besedila-${{ github.run_number }}.apk"
 
-      # Brez artefakta: datoteka gre na Releases in Drive, Actions storage (0,5 GB/mesec) ostane prost.
+      # Brez artefakta: datoteka gre na Releases, Actions storage (0,5 GB/mesec) ostane prost.
       - name: Objava na strani Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -73,39 +73,19 @@ jobs:
           body: Samodejna gradnja iz ${{ github.sha }}.
           files: spadni-besedila-${{ github.run_number }}.apk
 
-      # Posodobitev v aplikaciji: manjši APK samo za arm64 (vse novejše tablice) gre prek skripte na Drive.
-      - name: Naloži posodobitev na Drive
+      # Posodobitev v aplikaciji: manjši APK samo za arm64 (vse novejše tablice) gre na isto stran Releases,
+      # gumb Posodobi ga vzame od tam (za Drive prek skripte je prevelik).
+      - name: APK za arm64
         env:
-          UPLOAD_KLJUC: ${{ secrets.UPLOAD_KLJUC }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$UPLOAD_KLJUC" ]; then
-            echo "::warning::Ni skrivnosti UPLOAD_KLJUC, posodobitev ni naložena na Drive."
-            exit 0
-          fi
-          # Simboli Dart gredo ven iz APK-ja, sicer zahteva preseže 50 MB, kolikor sprejme Apps Script.
           flutter build apk --release --target-platform android-arm64 --split-debug-info=build/simboli \
             --build-number=${{ github.run_number }} \
             --dart-define=GOOGLE_SERVER_CLIENT_ID=${{ vars.GOOGLE_SERVER_CLIENT_ID }}
-          python3 - <<'PY'
-          import base64, json, os
-          with open('build/app/outputs/flutter-apk/app-release.apk', 'rb') as f:
-              apk = base64.b64encode(f.read()).decode()
-          telo = {'akcija': 'naloziApk', 'kljuc': os.environ['UPLOAD_KLJUC'],
-                  'verzija': int(os.environ['GITHUB_RUN_NUMBER']),
-                  'ime': f"spadni-besedila-{os.environ['GITHUB_RUN_NUMBER']}.apk", 'base64': apk}
-          with open('telo.json', 'w') as f:
-              json.dump(telo, f)
-          PY
-          url=$(grep -o "https://script.google.com/macros/s/[^']*/exec" lib/config.dart)
-          # Majhen poskus najprej: nova koda skripte odgovori "Napačen ključ", stara "Manjka prijava".
-          proba=$(curl -sS -L --max-time 60 -H "Content-Type: text/plain" --data '{"akcija":"naloziApk","kljuc":"preveri"}' "$url")
-          echo "Preverjanje skripte: $proba"
-          if echo "$proba" | grep -q "Manjka prijava"; then
-            echo "::error::Na naslovu skripte teče stara koda. V Apps Scriptu: Uvedi > Upravljaj uvedbe > svinčnik > Nova različica > Uvedi."
-            exit 1
-          fi
-          echo "Velikost zahteve: $(stat -c %s telo.json) B (Apps Script sprejme do 52428800)"
-          odgovor=$(curl -sS -L --max-time 300 -H "Content-Type: text/plain" --data-binary @telo.json "$url")
-          echo "$odgovor" | head -c 300; echo
-          echo "$odgovor" | grep -q '"verzija"' || { echo "::error::Nalaganje na Drive ni uspelo"; exit 1; }
+          cp build/app/outputs/flutter-apk/app-release.apk "spadni-besedila-${{ github.run_number }}-arm64.apk"
+
+      - name: Objava APK za arm64
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          files: spadni-besedila-${{ github.run_number }}-arm64.apk
