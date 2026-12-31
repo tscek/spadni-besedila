@@ -288,6 +288,18 @@ void main() {
     midi.prejeto([0xB0, 64, 127]);
     expect(midi.vhod[DejanjeMidi.naslednja], 'CC 1 64');
     expect(midi.ucim, isNull);
+    // Obratno: najprej stikalo, nato dejanje; isto dejanje ima lahko dve stikali.
+    midi.uciStikalo(true);
+    midi.prejeto([0xB0, 70, 127]);
+    expect(midi.ucimStikalo, isFalse);
+    expect(midi.stikala.containsKey('CC 1 70'), isTrue);
+    expect(midi.stikala['CC 1 70'], isNull);
+    await tester.runAsync(() => midi.nastaviStikalo('CC 1 70', DejanjeMidi.naslednja));
+    expect(midi.stikala['CC 1 64'], DejanjeMidi.naslednja);
+    final shranjeno = Midi(_Prenos());
+    await tester.runAsync(shranjeno.nalozi);
+    expect(shranjeno.stikala, {'CC 1 64': DejanjeMidi.naslednja, 'CC 1 70': DejanjeMidi.naslednja});
+    await tester.runAsync(() => midi.odstraniStikalo('CC 1 70'));
     await tester.runAsync(() async {
       await midi.nastaviVhod(DejanjeMidi.gumb2, 'Nota 10 20');
       await midi.nastaviVhod(DejanjeMidi.iskalnik, 'CC 1 67');

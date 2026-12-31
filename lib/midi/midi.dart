@@ -56,6 +56,7 @@ class Midi extends ChangeNotifier {
   static const _kljucIzhodov = 'midi_izhodi';
   static const _kljucNaprav = 'midi_naprave';
   static const _kljucVhoda = 'midi_vhod';
+  static const _kljucStikal = 'midi_stikala';
   static const _kljucOdprtja = 'midi_ob_odprtju';
   static const _kljucTyros = 'midi_tyros';
   static const _kljucTakta = 'midi_takt';
@@ -116,11 +117,21 @@ class Midi extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Dejanje → sprožilec (npr. "CC 1 64"), na vsaki napravi svoje.
-  Map<DejanjeMidi, String> vhod = {};
+  /// Sprožilec (npr. "CC 1 64") → dejanje (null = še ni izbrano), na vsaki napravi svoje.
+  /// Najprej se nauči ali vpiše signal, nato se mu izbere dejanje; isto dejanje ima lahko več stikal.
+  Map<String, DejanjeMidi?> stikala = {};
 
-  /// Dejanje, ki čaka na pritisk stikala (učenje).
+  /// Dejanje → eden od njegovih sprožilcev (za prikaz in stare klice).
+  Map<DejanjeMidi, String> get vhod => {for (final e in stikala.entries) ?e.value: e.key};
+
+  /// Dejanje, ki čaka na pritisk stikala (učenje za določeno dejanje).
   DejanjeMidi? ucim;
+
+  /// Učenje novega stikala: naslednji prejeti signal se doda na seznam (dejanje se izbere nato).
+  bool ucimStikalo = false;
+
+  /// Nazadnje naučeno ali vpisano stikalo (v nastavitvah je poudarjeno).
+  String? zadnjeStikalo;
 
   /// Števca prejetih in poslanih ukazov za lučki MIDI IN / OUT.
   final aktivnostVhoda = ValueNotifier(0);
@@ -161,10 +172,17 @@ class Midi extends ChangeNotifier {
     }
     shranjeneNaprave = (p.getStringList(_kljucNaprav) ?? const []).toSet();
     try {
-      final v = (jsonDecode(p.getString(_kljucVhoda) ?? '{}') as Map).cast<String, String>();
-      vhod = {for (final d in DejanjeMidi.values) d: ?v[d.name]};
+      final st = p.getString(_kljucStikal);
+      if (st != null) {
+        final v = (jsonDecode(st) as Map).cast<String, String>();
+        stikala = {for (final e in v.entries) e.key: DejanjeMidi.values.where((d) => d.name == e.value).firstOrNull};
+      } else {
+        // Prejšnja oblika: dejanje → sprožilec.
+        final v = (jsonDecode(p.getString(_kljucVhoda) ?? '{}') as Map).cast<String, String>();
+        stikala = {for (final d in DejanjeMidi.values) ?v[d.name]: d};
+      }
     } catch (_) {
-      vhod = {};
+      stikala = {};
     }
     notifyListeners();
     if (vklopljen) unawaited(_zazeni());
@@ -352,24 +370,45 @@ class Midi extends ChangeNotifier {
     }
   }
 
+  /// Dejanju [d] nastavi sprožilec (null odstrani vsa stikala tega dejanja).
   Future<void> nastaviVhod(DejanjeMidi d, String? sprozilec) async {
     if (sprozilec == null) {
-      vhod.remove(d);
+      stikala.removeWhere((_, x) => x == d);
     } else {
-      // En sprožilec sproži samo eno dejanje.
-      vhod.removeWhere((_, s) => s == sprozilec);
-      vhod[d] = sprozilec;
+      stikala[sprozilec] = d;
     }
-    (await SharedPreferences.getInstance()).setString(
-      _kljucVhoda,
-      jsonEncode({for (final e in vhod.entries) e.key.name: e.value}),
-    );
+    await _shraniStikala();
+  }
+
+  /// Stikalu (signalu) izbere dejanje; novo stikalo doda na konec seznama.
+  Future<void> nastaviStikalo(String sprozilec, DejanjeMidi? d) async {
+    stikala[sprozilec] = d;
+    zadnjeStikalo = sprozilec;
+    await _shraniStikala();
+  }
+
+  Future<void> odstraniStikalo(String sprozilec) async {
+    stikala.remove(sprozilec);
+    await _shraniStikala();
+  }
+
+  Future<void> _shraniStikala() async {
     notifyListeners();
+    (await SharedPreferences.getInstance()).setString(
+      _kljucStikal,
+      jsonEncode({for (final e in stikala.entries) e.key: e.value?.name ?? ''}),
+    );
   }
 
   /// Začne ali prekliče učenje: naslednji prejeti ukaz postane sprožilec dejanja.
   void uci(DejanjeMidi? d) {
     ucim = d;
+    notifyListeners();
+  }
+
+  /// Začne ali prekliče učenje novega stikala.
+  void uciStikalo(bool da) {
+    ucimStikalo = da;
     notifyListeners();
   }
 
@@ -396,10 +435,14 @@ class Midi extends ChangeNotifier {
       nastaviVhod(u, s);
       return;
     }
-    notifyListeners();
-    for (final e in vhod.entries) {
-      if (e.value == s) sprozi(e.key);
+    if (ucimStikalo) {
+      ucimStikalo = false;
+      // Že znano stikalo ostane, kot je (samo poudari se).
+      nastaviStikalo(s, stikala[s]);
+      return;
     }
+    notifyListeners();
+    if (stikala[s] case final d?) sprozi(d);
   }
 
   /// Zasloni, ki se odzovejo na dejanja; zadnji dodani ima prednost (je na vrhu).

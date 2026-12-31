@@ -180,11 +180,35 @@ class MidiNastavitveZaslon extends StatelessWidget {
                 ListTile(
                   title: Text('Nožno stikalo (MIDI vhod)', style: tema.textTheme.titleMedium),
                   subtitle: Text(
-                    'Pritisni Nauči in nato stikalo. '
+                    'Pritisni Nauči stikalo in nato stikalo (ali signal vpiši ročno), nato izberi, kaj naredi. '
                     'Nazadnje prejeto: ${midi.zadnjePrejeto ?? 'še nič'}',
                   ),
                 ),
-                for (final d in DejanjeMidi.values) _vhod(context, midi, d),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        key: const ValueKey('nauci-stikalo'),
+                        icon: Icon(midi.ucimStikalo ? Icons.close : Icons.touch_app),
+                        label: Text(midi.ucimStikalo ? 'Prekliči (pritisni stikalo …)' : 'Nauči stikalo'),
+                        onPressed: () => midi.uciStikalo(!midi.ucimStikalo),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('vpisi-stikalo'),
+                        icon: const Icon(Icons.edit),
+                        label: const Text('Vpiši ročno'),
+                        onPressed: () async {
+                          final s = await _vpisiStikalo(context);
+                          if (s != null) await midi.nastaviStikalo(s, midi.stikala[s]);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                if (midi.stikala.isEmpty) const ListTile(title: Text('Ni še nobenega stikala.')),
+                for (final s in midi.stikala.keys.toList()) _stikalo(context, midi, s),
               ],
               const Divider(),
               ListTile(title: Text('Nazadnje poslano', style: tema.textTheme.titleMedium)),
@@ -455,19 +479,71 @@ class MidiNastavitveZaslon extends StatelessWidget {
     onChanged: (da) => midi.povezi(n, da),
   );
 
-  Widget _vhod(BuildContext context, Midi midi, DejanjeMidi d) {
-    final ucim = midi.ucim == d;
-    final sprozilec = midi.vhod[d];
+  Widget _stikalo(BuildContext context, Midi midi, String s) {
+    final d = midi.stikala[s];
+    final tema = Theme.of(context);
     return ListTile(
-      title: Text(d.oznaka),
-      subtitle: Text(ucim ? 'Pritisni stikalo …' : sprozilec ?? 'ni nastavljeno'),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextButton(onPressed: () => midi.uci(ucim ? null : d), child: Text(ucim ? 'Prekliči' : 'Nauči')),
-          if (sprozilec != null)
-            IconButton(tooltip: 'Odstrani', icon: const Icon(Icons.close), onPressed: () => midi.nastaviVhod(d, null)),
+      key: ValueKey('stikalo-$s'),
+      tileColor: midi.zadnjeStikalo == s ? tema.colorScheme.primaryContainer.withValues(alpha: 0.4) : null,
+      leading: Icon(Icons.radio_button_checked, color: midi.zadnjePrejeto == s ? Colors.green : null),
+      title: Text(s),
+      subtitle: DropdownButton<DejanjeMidi?>(
+        key: ValueKey('stikalo-dejanje-$s'),
+        isExpanded: true,
+        value: d,
+        hint: const Text('Izberi, kaj naredi'),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('Ne naredi nič')),
+          for (final x in DejanjeMidi.values) DropdownMenuItem(value: x, child: Text(x.oznaka)),
         ],
+        onChanged: (x) => midi.nastaviStikalo(s, x),
+      ),
+      trailing: IconButton(
+        tooltip: 'Odstrani stikalo',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () => midi.odstraniStikalo(s),
+      ),
+    );
+  }
+
+  Future<String?> _vpisiStikalo(BuildContext context) {
+    final c = TextEditingController();
+    String? napaka;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, nastavi) {
+          void potrdi() {
+            final m = RegExp(r'^\s*(cc|nota|note|pc)\s+(\d+)\s+(\d+)\s*$', caseSensitive: false).firstMatch(c.text);
+            final kanal = int.tryParse(m?[2] ?? '');
+            final st = int.tryParse(m?[3] ?? '');
+            if (m == null || kanal == null || st == null || kanal < 1 || kanal > 16 || st > 127) {
+              nastavi(() => napaka = 'Vpiši npr. CC 1 64, Nota 10 20 ali PC 1 3 (kanal 1–16, številka 0–127).');
+              return;
+            }
+            final vrsta = switch (m[1]!.toLowerCase()) {
+              'cc' => 'CC',
+              'pc' => 'PC',
+              _ => 'Nota',
+            };
+            Navigator.pop(context, '$vrsta $kanal $st');
+          }
+
+          return AlertDialog(
+            title: const Text('Vpiši signal stikala'),
+            content: TextField(
+              key: const ValueKey('vpisi-stikalo-polje'),
+              controller: c,
+              autofocus: true,
+              decoration: InputDecoration(hintText: 'CC 1 64', errorText: napaka, errorMaxLines: 3),
+              onSubmitted: (_) => potrdi(),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Prekliči')),
+              FilledButton(onPressed: potrdi, child: const Text('Dodaj')),
+            ],
+          );
+        },
       ),
     );
   }
