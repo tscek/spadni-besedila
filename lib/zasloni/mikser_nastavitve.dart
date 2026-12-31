@@ -555,6 +555,24 @@ class _UrediPogledMikserjaState extends State<UrediPogledMikserja> {
                   label: Text(_imeTraku(id)),
                   onPressed: () => setState(() => _trakovi.add(id)),
                 ),
+              // Nov virtualni DCA: nastavitve mešalke, nato je med trakovi za dodajanje.
+              ActionChip(
+                key: const ValueKey('pogled-nov-idca'),
+                avatar: const Icon(Icons.tune, size: 16),
+                label: const Text('Nov iDCA …'),
+                onPressed: () async {
+                  final prej = Mikser.aplikacija.skupine.length;
+                  await Navigator.of(context)
+                      .push(MaterialPageRoute<void>(builder: (_) => const MikserNastavitveZaslon()));
+                  if (!mounted) return;
+                  final zdaj = Mikser.aplikacija.skupine.length;
+                  setState(() {
+                    for (var i = prej + 1; i <= zdaj; i++) {
+                      if (!_trakovi.contains('idca$i')) _trakovi.insert(0, 'idca$i');
+                    }
+                  });
+                },
+              ),
             ],
           ),
         ],
