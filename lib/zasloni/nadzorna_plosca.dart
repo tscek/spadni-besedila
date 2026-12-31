@@ -474,10 +474,23 @@ class _Deli {
       odmik: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       child: Row(
         children: [
-          const Text(
-            'Nadzorna plošča',
-            style: TextStyle(color: _bela, fontSize: 18, fontWeight: FontWeight.bold),
-          ),
+          // Ko runda teče, je namesto napisa njen čas v barvi gumba ŠPILEJ!!/PAVZA.
+          if (r.pavza case final p?)
+            Text(
+              casBesedilo(r.trenutno(zdaj: zdaj)),
+              key: const ValueKey('nadzorna-cas'),
+              style: TextStyle(
+                color: Color(p ? Nastavitve.aplikacija.pavza.barva : Nastavitve.aplikacija.igranje.barva),
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            )
+          else
+            const Text(
+              'Nadzorna plošča',
+              style: TextStyle(color: _bela, fontSize: 18, fontWeight: FontWeight.bold),
+            ),
           if (nastop != null)
             Flexible(
               child: Text(

@@ -60,7 +60,7 @@ class FxGumb extends StatelessWidget {
 }
 
 /// Ovoj zaslona: XY pad na zgornji in FX panel na spodnji polovici (besedilo ostane vidno vmes).
-class FxOkvir extends StatelessWidget {
+class FxOkvir extends StatefulWidget {
   const FxOkvir({super.key, required this.baza, required this.api, this.pesem, required this.child});
 
   final Baza baza;
@@ -71,53 +71,78 @@ class FxOkvir extends StatelessWidget {
   final Widget child;
 
   @override
+  State<FxOkvir> createState() => _FxOkvirState();
+}
+
+class _FxOkvirState extends State<FxOkvir> {
+  // Kratek dotik mimo oken (besedilo, seznam, gumb na strani) zapre FX, XY in mešalko; vlečenje ne.
+  // Listener ne tekmuje z gumbi spodaj, zato zapre tudi, ko dotik prime seznam ali gumb.
+  Offset? _dol;
+  DateTime? _kdaj;
+  bool _vOknu = false;
+
+  static bool get _kajOdprto => FxPrikaz.odprt.value || FxPrikaz.xy.value || MikserPrikaz.odprt.value;
+
+  void _zapriVse() {
+    FxPrikaz.odprt.value = false;
+    FxPrikaz.xy.value = false;
+    MikserPrikaz.odprt.value = false;
+  }
+
+  Widget _okno(Widget w) => Listener(onPointerDown: (_) => _vOknu = true, child: w);
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([FxPrikaz.odprt, FxPrikaz.xy, MikserPrikaz.odprt]),
     builder: (context, _) => LayoutBuilder(
       builder: (context, meje) {
         final polovica = meje.maxHeight / 2;
-        return Stack(
-          children: [
-            // Kratek tap na besedilo (mimo oken) zapre FX in XY; vlečenje (pomikanje) ne.
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: FxPrikaz.odprt.value || FxPrikaz.xy.value || MikserPrikaz.odprt.value
-                    ? () {
-                        FxPrikaz.odprt.value = false;
-                        FxPrikaz.xy.value = false;
-                        MikserPrikaz.odprt.value = false;
-                      }
-                    : null,
-                child: child,
-              ),
-            ),
-            if (FxPrikaz.xy.value)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: polovica,
-                child: _XyPolovica(baza: baza),
-              ),
-            if (FxPrikaz.odprt.value)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: polovica,
-                child: FxPanel(baza: baza, api: api, pesem: pesem),
-              ),
-            // Mešalka: višje okno (fejderji potrebujejo prostor), čez FX panel.
-            if (MikserPrikaz.odprt.value)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: (meje.maxHeight * 0.62).clamp(220.0, meje.maxHeight),
-                child: const MikserOkno(),
-              ),
-          ],
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (e) {
+            // Okna dobijo dotik prej (so globlje), zato je _vOknu že nastavljen.
+            _dol = _vOknu ? null : e.position;
+            _kdaj = DateTime.now();
+            _vOknu = false;
+          },
+          onPointerUp: (e) {
+            final d = _dol;
+            _dol = null;
+            if (d == null || !_kajOdprto) return;
+            if ((e.position - d).distance > 18) return;
+            if (DateTime.now().difference(_kdaj!) > const Duration(milliseconds: 600)) return;
+            _zapriVse();
+          },
+          child: Stack(
+            children: [
+              Positioned.fill(child: widget.child),
+              if (FxPrikaz.xy.value)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: polovica,
+                  child: _okno(_XyPolovica(baza: widget.baza)),
+                ),
+              if (FxPrikaz.odprt.value)
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: polovica,
+                  child: _okno(FxPanel(baza: widget.baza, api: widget.api, pesem: widget.pesem)),
+                ),
+              // Mešalka: višje okno (fejderji potrebujejo prostor), čez FX panel.
+              if (MikserPrikaz.odprt.value)
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: (meje.maxHeight * 0.62).clamp(220.0, meje.maxHeight),
+                  child: _okno(const MikserOkno()),
+                ),
+            ],
+          ),
         );
       },
     ),

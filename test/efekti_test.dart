@@ -374,6 +374,51 @@ void main() {
     FxPrikaz.urejam.value = false;
   });
 
+  testWidgets('FX in mešalka se zapreta ob dotiku mimo, tudi ko dotik prime gumb ali seznam', (t) async {
+    final (baza, _, api) = await t.runAsync(_baza) as (Baza, List<Map<String, dynamic>>, Api);
+    Efekti.aplikacija
+      ..postavitev = (() => baza.fx)
+      ..knjiznica = (() => baza.efekti)
+      ..bajti = ((id) => baza.bajtiEfekta(api, id));
+    FxPrikaz.odprt.value = true;
+    FxPrikaz.urejam.value = false;
+    var pritisnjeno = 0;
+    await t.binding.setSurfaceSize(const Size(800, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FxOkvir(
+            baza: baza,
+            api: () => api,
+            child: ListView(
+              children: [
+                ListTile(key: const ValueKey('pesem'), title: const Text('Pesem'), onTap: () => pritisnjeno++),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    // Dotik v panelu ga ne zapre.
+    await t.tapAt(t.getCenter(find.byKey(const ValueKey('fx-panel'))));
+    await t.pump();
+    expect(FxPrikaz.odprt.value, isTrue);
+    // Dotik vrstice seznama: vrstica se odpre in panel se zapre.
+    await t.tap(find.byKey(const ValueKey('pesem')));
+    await t.pump();
+    expect(pritisnjeno, 1);
+    expect(FxPrikaz.odprt.value, isFalse);
+    // Vlečenje (pomik) ne zapre.
+    FxPrikaz.odprt.value = true;
+    await t.pump();
+    await t.dragFrom(const Offset(400, 100), const Offset(0, 120));
+    await t.pump();
+    expect(FxPrikaz.odprt.value, isTrue);
+    FxPrikaz.odprt.value = false;
+    await t.pump();
+  });
+
   testWidgets('gumb na besedilu z zvokom: zapis, pritisk predvaja efekt, gumb utripa', (t) async {
     final (baza, _, api) = await t.runAsync(_baza) as (Baza, List<Map<String, dynamic>>, Api);
     Efekti.aplikacija

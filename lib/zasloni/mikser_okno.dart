@@ -89,8 +89,15 @@ class MikserOkno extends StatelessWidget {
           : 'Ni povezave z XR18${m.napaka != null ? ': ${m.napaka}' : ''}';
       return Material(
         key: const ValueKey('mikser-okno'),
-        elevation: 8,
+        // Kot FX panel: izrazita obroba in senca, da se okno loči od besedila.
+        elevation: 16,
+        shadowColor: Colors.black,
         color: tema.colorScheme.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+          side: BorderSide(color: tema.colorScheme.primary, width: 3),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             SizedBox(
