@@ -186,6 +186,38 @@ void main() {
     expect(find.text('CVETKA'), findsOneWidget);
   });
 
+  testWidgets('širina stolpca z vlečenjem roba glave se zapomni; stolpca makrov in uvoda', (t) async {
+    final baza = await _baza();
+    t.view.physicalSize = const Size(1400, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        home: HitroUrejanjeZaslon(baza: baza, prijava: Prijava()),
+      ),
+    );
+    await t.pumpAndSettle();
+    final celica = find.byKey(const ValueKey('hitro-a-Tempo (BPM)'));
+    final prej = t.getSize(celica).width;
+    await t.drag(find.byKey(const ValueKey('hitro-sirina-Tempo (BPM)')), const Offset(60, 0));
+    await t.pumpAndSettle();
+    final po = t.getSize(celica).width;
+    expect(po, greaterThan(prej + 30)); // del poti gre za prag vlečenja
+    final p = await SharedPreferences.getInstance();
+    expect(p.getString('hitro_sirine'), contains('Tempo (BPM)'));
+    // Ob novem odprtju ostane širina.
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(
+      MaterialApp(
+        home: HitroUrejanjeZaslon(baza: baza, prijava: Prijava()),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(t.getSize(celica).width, po);
+    expect(find.text('Makro ob odprtju'), findsOneWidget);
+    expect(find.text('Uvod'), findsOneWidget);
+  });
+
   testWidgets('pesem iz hitrega urejanja: naprej po vrstnem redu tabele', (t) async {
     final baza = await _baza();
     final seznam = [baza.pesem('c')!, baza.pesem('a')!];

@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../baza.dart';
 import '../models.dart';
@@ -7,9 +10,10 @@ import '../prijava.dart';
 import '../spil/spil.dart';
 import 'pesem_zaslon.dart';
 import 'urejanje_pesmi.dart' show apiZaUrejanje;
+import 'urejanje_uvoda.dart' show UrejanjeZvoka;
 
 /// Kako se ureja celica v tabeli hitrega urejanja.
-enum VrstaStolpca { besedilo, predlogi, izbira, stevilo, daNe }
+enum VrstaStolpca { besedilo, predlogi, izbira, stevilo, daNe, zvok }
 
 class StolpecHitrega {
   const StolpecHitrega(this.ime, this.vrsta, this.sirina, {this.privzeto = true});
@@ -39,9 +43,11 @@ const stolpciHitrega = [
   StolpecHitrega('Oznaka', VrstaStolpca.predlogi, 100),
   StolpecHitrega('Aktivna', VrstaStolpca.daNe, 70),
   StolpecHitrega('MIDI ob odprtju', VrstaStolpca.predlogi, 140),
-  StolpecHitrega('MIDI za uvod', VrstaStolpca.besedilo, 110),
-  StolpecHitrega('Makro ob odprtju', VrstaStolpca.predlogi, 130, privzeto: false),
-  StolpecHitrega('Makro ob zaprtju', VrstaStolpca.predlogi, 130, privzeto: false),
+  StolpecHitrega('MIDI za uvod', VrstaStolpca.predlogi, 110),
+  // Zvočni uvod: dotik odpre nalaganje/snemanje in izrez (od–do).
+  StolpecHitrega('Uvod', VrstaStolpca.zvok, 110),
+  StolpecHitrega('Makro ob odprtju', VrstaStolpca.predlogi, 130),
+  StolpecHitrega('Makro ob zaprtju', VrstaStolpca.predlogi, 130),
   StolpecHitrega('Pisava', VrstaStolpca.stevilo, 70, privzeto: false),
   StolpecHitrega('YouTube', VrstaStolpca.besedilo, 200, privzeto: false),
   StolpecHitrega('Povezava Tyros', VrstaStolpca.besedilo, 90, privzeto: false),
@@ -116,6 +122,48 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
 
   int get _steviloSprememb => _spremembe.values.fold(0, (a, m) => a + m.length);
 
+  // ---------- Širine stolpcev (vlečenje roba glave, zapomni na napravi) ----------
+
+  static const _kljucSirin = 'hitro_sirine';
+  static const _naslovKljuc = '·naslov';
+  Map<String, double> _sirine = {};
+
+  double _sir(StolpecHitrega s) => _sirine[s.ime] ?? s.sirina;
+  double get _sirNaslova => _sirine[_naslovKljuc] ?? HitroUrejanjeZaslon.sirinaNaslova;
+
+  Future<void> _naloziSirine() async {
+    final p = await SharedPreferences.getInstance();
+    try {
+      final j = jsonDecode(p.getString(_kljucSirin) ?? '{}') as Map<String, dynamic>;
+      final s = {for (final e in j.entries) e.key: (e.value as num).toDouble()};
+      if (mounted) setState(() => _sirine = s);
+    } catch (_) {}
+  }
+
+  Future<void> _shraniSirine() async =>
+      (await SharedPreferences.getInstance()).setString(_kljucSirin, jsonEncode(_sirine));
+
+  /// Ročaj na desnem robu glave: vlečenje spremeni širino, dvojni dotik vrne privzeto.
+  Widget _rocaj(String kljuc, double sirina, double privzeta) => MouseRegion(
+    cursor: SystemMouseCursors.resizeColumn,
+    child: GestureDetector(
+      key: ValueKey('hitro-sirina-$kljuc'),
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (d) =>
+          setState(() => _sirine[kljuc] = ((_sirine[kljuc] ?? sirina) + d.delta.dx).clamp(48.0, 800.0)),
+      onHorizontalDragEnd: (_) => _shraniSirine(),
+      onDoubleTap: () {
+        setState(() => _sirine.remove(kljuc));
+        _shraniSirine();
+      },
+      child: SizedBox(
+        width: 10,
+        height: double.infinity,
+        child: Center(child: VerticalDivider(width: 2, thickness: 2, color: Theme.of(context).colorScheme.outline)),
+      ),
+    ),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -123,6 +171,7 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
     _desno.addListener(() => _sinhroniziraj(_desno, _levo));
     _fokus.addListener(_obFokusu);
     _baza.addListener(_osvezi);
+    _naloziSirine();
   }
 
   @override
@@ -181,8 +230,13 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
     _ => const [],
   };
 
-  List<String> _predlogi(String stolpec) =>
-      {if (stolpec == 'Vrsta') ..._baza.vrste.map((v) => v.ime), ..._baza.vrednosti(stolpec)}.toList();
+  List<String> _predlogi(String stolpec) => {
+    if (stolpec == 'Vrsta') ..._baza.vrste.map((v) => v.ime),
+    // Makri in ukazi iz knjižnice (Makri in ukazi).
+    if (stolpec.startsWith('Makro ob')) ..._baza.midi.makri.map((m) => m.ime),
+    if (stolpec.startsWith('MIDI ')) ...[..._baza.midi.makri.map((m) => m.ime), ..._baza.midi.ukazi.map((u) => u.ime)],
+    ..._baza.vrednosti(stolpec),
+  }.where((x) => x.trim().isNotEmpty).toList();
 
   String _napis(String stolpec, Object v) {
     if (v is bool) return v ? 'Da' : 'Ne';
@@ -190,6 +244,7 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
     if (s.isEmpty) return '';
     if (stolpec == 'Mapa') return _baza.mapa(s)?.ime ?? s;
     if (stolpec == 'Ocena') return '★' * (int.tryParse(s) ?? 0);
+    if (stolpec == 'Uvod') return '♪ uvod';
     return s.replaceAll('\n', ' ');
   }
 
@@ -340,6 +395,23 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
   });
 
   // ---------- Urejanje celic ----------
+
+  /// Zvočni uvod pesmi: isto urejanje kot pri pesmi (naloži/posnemi, od–do); shrani se takoj.
+  Future<void> _urediUvod(Pesem p) async {
+    final api = apiZaUrejanje(context, widget.prijava, baza: _baza);
+    if (api == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text('Uvod: ${p.naslov}')),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: UrejanjeZvoka(baza: _baza, api: api, pesem: p.id),
+          ),
+        ),
+      ),
+    );
+  }
 
   void _zacni(Pesem p, String stolpec) {
     setState(() {
@@ -725,7 +797,7 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
               child: Row(
                 children: [
                   SizedBox(
-                    width: HitroUrejanjeZaslon.sirinaNaslova,
+                    width: _sirNaslova,
                     child: Column(
                       children: [
                         _glavaNaslova(vidne, izbraneVidne, barve),
@@ -750,7 +822,7 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
                         controller: _vodoravno,
                         scrollDirection: Axis.horizontal,
                         child: SizedBox(
-                          width: stolpci.fold<double>(0, (a, s) => a + s.sirina),
+                          width: stolpci.fold<double>(0, (a, s) => a + _sir(s)),
                           child: Column(
                             children: [
                               _glava(stolpci, barve),
@@ -809,6 +881,7 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
             ),
           ),
         ),
+        _rocaj(_naslovKljuc, _sirNaslova, HitroUrejanjeZaslon.sirinaNaslova),
       ],
     ),
   );
@@ -822,8 +895,8 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
           InkWell(
             onTap: () => _razvrstiPo(s.ime),
             child: Container(
-              width: s.sirina,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              width: _sir(s),
+              padding: const EdgeInsets.only(left: 6),
               alignment: Alignment.centerLeft,
               child: Row(
                 children: [
@@ -845,6 +918,7 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
                       color: _filtriStolpcev.containsKey(s.ime) ? barve.primary : barve.outline,
                     ),
                   ),
+                  _rocaj(s.ime, _sir(s), s.sirina),
                 ],
               ),
             ),
@@ -959,7 +1033,11 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
       vsebina = Builder(
         builder: (celica) => InkWell(
           key: ValueKey('hitro-${p.id}-${s.ime}'),
-          onTap: () => s.vrsta == VrstaStolpca.izbira ? _izberi(celica, p, s.ime) : _zacni(p, s.ime),
+          onTap: () => switch (s.vrsta) {
+            VrstaStolpca.izbira => _izberi(celica, p, s.ime),
+            VrstaStolpca.zvok => _urediUvod(p),
+            _ => _zacni(p, s.ime),
+          },
           child: Container(
             alignment: Alignment.centerLeft,
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -974,7 +1052,7 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
       );
     }
     return Container(
-      width: s.sirina,
+      width: _sir(s),
       decoration: BoxDecoration(
         color: spremenjena ? barve.tertiaryContainer : null,
         border: urejam
@@ -1062,7 +1140,10 @@ class _NastaviZaIzbraneState extends State<_NastaviZaIzbrane> {
             key: const ValueKey('hitro-nastavi-stolpec'),
             initialValue: _stolpec.ime,
             decoration: const InputDecoration(labelText: 'Polje'),
-            items: [for (final s in stolpciHitrega) DropdownMenuItem(value: s.ime, child: Text(s.ime))],
+            items: [
+              for (final s in stolpciHitrega)
+                if (s.vrsta != VrstaStolpca.zvok) DropdownMenuItem(value: s.ime, child: Text(s.ime)),
+            ],
             onChanged: (v) => setState(() {
               _stolpec = stolpciHitrega.firstWhere((s) => s.ime == v);
               _vrednost = _stolpec.vrsta == VrstaStolpca.daNe ? true : '';
