@@ -37,7 +37,8 @@ class MikserGumb extends StatelessWidget {
           isLabelVisible: !m.povezan,
           smallSize: 8,
           backgroundColor: Colors.orange,
-          child: const Icon(Icons.tune),
+          // Fejderji navpično; rdeča, ko je okno odprto (kot FX).
+          child: RotatedBox(quarterTurns: 1, child: Icon(Icons.tune, color: odprt ? Colors.red : null)),
         ),
       );
     },
@@ -125,6 +126,34 @@ class MikserOkno extends StatelessWidget {
                 ],
               ),
             ),
+            if (m.povezan && m.berem)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Row(
+                  children: [
+                    Text(
+                      m.beremVseh > 0 ? 'Berem mizo… ${m.beremPrebrano}/${m.beremVseh}' : 'Vodja bere mizo…',
+                      style: tema.textTheme.bodySmall,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        key: const ValueKey('mikser-berem'),
+                        value: m.beremVseh > 0 ? m.beremPrebrano / m.beremVseh : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (m.povezan && !m.berem && m.neprebranih > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'Z mize ni prišlo ${m.neprebranih} vrednosti; ti trakovi se popravijo ob prvi spremembi.',
+                  key: const ValueKey('mikser-neprebrano'),
+                  style: tema.textTheme.bodySmall,
+                ),
+              ),
             if (sporocilo != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -136,7 +165,7 @@ class MikserOkno extends StatelessWidget {
               ),
             Expanded(
               child: Opacity(
-                opacity: m.povezan ? 1 : 0.4,
+                opacity: m.pripravljen ? 1 : 0.4,
                 child: trakovi.isEmpty
                     ? const Center(child: Text('Ta zavihek nima trakov (Nastavitve → Naprave → Mešalka XR18)'))
                     : LayoutBuilder(
@@ -186,7 +215,7 @@ class _TrakMesalke extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = Mikser.aplikacija;
-    final aktivno = m.povezan;
+    final aktivno = m.pripravljen;
     final naslov = trak.fejderZa(aux);
     final f = m.fejder(naslov);
     final vklop = m.vklopljen(trak.vklop);
@@ -298,7 +327,7 @@ class _TrakIdca extends StatelessWidget {
         kljuc: 'fejder-idca-$st',
         vrednost: fejderIzDb(db),
         barva: barva,
-        onChanged: m.povezan
+        onChanged: m.pripravljen
             ? (v) => m.nastaviIdca(st, v <= 0 ? -90 : (dbIzFejderja(v) * 2).roundToDouble() / 2)
             : null,
         privzeto: 0.75,
@@ -311,7 +340,7 @@ class _TrakIdca extends StatelessWidget {
         barva: Colors.red,
         sirina: sirina,
         visok: true,
-        onTap: m.povezan ? () => m.preklopiMuteIdca(st) : null,
+        onTap: m.pripravljen ? () => m.preklopiMuteIdca(st) : null,
       ),
     );
   }

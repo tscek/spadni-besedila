@@ -281,7 +281,7 @@ class Mikser extends ChangeNotifier {
     _narocnina = p.prejeto.listen(_prejmi);
     _utrip = Timer.periodic(const Duration(seconds: 4), (_) => _utripni());
     _utripni();
-    _preberiVse().ignore();
+    // Branje vseh vrednosti se začne, ko mešalka prvič odgovori (_prejmi).
     _objaviVse();
     notifyListeners();
   }
@@ -301,6 +301,8 @@ class Mikser extends ChangeNotifier {
     final bil = _prenos != null;
     _prenos = null;
     _ip = null;
+    _branje++;
+    beremVseh = 0;
     if (bil) {
       povezan = false;
       stanje.clear();
@@ -338,18 +340,88 @@ class Mikser extends ChangeNotifier {
     ],
   ];
 
-  /// Vpraša mešalko za vse vrednosti (naslov brez argumenta vrne vrednost).
+  // ---------- Branje mize ----------
+
+  int _branje = 0;
+
+  /// Čakanje na odgovore po vsakem krogu branja (v testih krajše).
+  @visibleForTesting
+  static int pocakajPoKrogu = 300;
+  int get _pocakajPoKrogu => pocakajPoKrogu;
+  final Set<String> _beremNaslove = {};
+  final Set<String> _odgovorjeni = {};
+
+  /// Branje vseh vrednosti z mize: koliko je prebranih od koliko (0 vseh = ne berem).
+  int beremPrebrano = 0;
+  int beremVseh = 0;
+
+  /// Sledilec: vodja bere mizo.
+  bool _beremPriVodji = false;
+
+  bool get berem => beremVseh > 0 || _beremPriVodji;
+
+  /// Koliko vrednosti po zadnjem branju ni prišlo z mize (0 = vse).
+  int neprebranih = 0;
+
+  /// Okno se sme premikati: miza odgovarja in ni sredi branja (da premik ne zamenja še neprebrane vrednosti).
+  bool get pripravljen => povezan && !berem;
+
+  /// Vpraša mešalko za vse vrednosti (naslov brez argumenta vrne vrednost): po malem, da miza in omrežje
+  /// ničesar ne zavržeta, in še enkrat za tiste, ki niso prišle.
   Future<void> _preberiVse() async {
-    final n = _naslovi;
-    for (var i = 0; i < n.length; i++) {
-      if (_prenos == null) return;
-      _poslji(Osc(n[i]));
-      if (i % 20 == 19) await Future<void>.delayed(const Duration(milliseconds: 5));
+    final id = ++_branje;
+    final p = _prenos;
+    final vsi = _naslovi;
+    _beremNaslove
+      ..clear()
+      ..addAll(vsi);
+    _odgovorjeni.clear();
+    beremVseh = vsi.length;
+    beremPrebrano = 0;
+    _zaObjavo['berem'] = true;
+    _objaviKasneje();
+    notifyListeners();
+    var prejPrebrano = -1;
+    for (var krog = 0; krog < 4; krog++) {
+      // Krog brez enega novega odgovora: miza teh naslovov ne pozna, ponavljanje ne pomaga.
+      if (_odgovorjeni.length == prejPrebrano) break;
+      prejPrebrano = _odgovorjeni.length;
+      final manjka = [
+        for (final n in vsi)
+          if (!_odgovorjeni.contains(n)) n,
+      ];
+      if (manjka.isEmpty) break;
+      for (var i = 0; i < manjka.length; i++) {
+        if (_branje != id || _prenos != p) return;
+        _poslji(Osc(manjka[i]));
+        if (i % 8 == 7) await Future<void>.delayed(const Duration(milliseconds: 15));
+      }
+      await Future<void>.delayed(Duration(milliseconds: _pocakajPoKrogu + krog * 200));
     }
+    if (_branje != id) return;
+    neprebranih = vsi.where((n) => !_odgovorjeni.contains(n)).length;
+    beremVseh = 0;
+    _beremNaslove.clear();
+    _zaObjavo['berem'] = false;
+    _objaviVse();
+    notifyListeners();
+  }
+
+  /// Vrednost, ki je ni v stanju: vpraša mizo in počaka do 1 s. Vrne, ali je prišla.
+  Future<bool> _pocakajVrednost(String naslov) async {
+    if (stanje.containsKey(naslov)) return true;
+    _poslji(Osc(naslov));
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (stanje.containsKey(naslov)) return true;
+      if (i == 9) _poslji(Osc(naslov));
+    }
+    return false;
   }
 
   void _prejmi(Uint8List b) {
     var spremembe = false;
+    final prej = povezan;
     for (final o in Osc.izBajtov(b)) {
       _zadnjic = DateTime.now();
       if (o.naslov == '/meters/1') {
@@ -368,12 +440,18 @@ class Mikser extends ChangeNotifier {
       }
       final v = o.vrednost;
       if (v == null || o.naslov == '/xinfo' || o.naslov == '/status') continue;
+      if (_beremNaslove.contains(o.naslov) && _odgovorjeni.add(o.naslov)) {
+        beremPrebrano = _odgovorjeni.length;
+        spremembe = true;
+      }
       if (stanje[o.naslov] != v) {
         stanje[o.naslov] = v;
         _zaObjavo[o.naslov] = v;
         spremembe = true;
       }
     }
+    // Miza je (spet) odgovorila: preberi vse, kar kaže okno.
+    if (!prej && povezan && _prenos != null) _preberiVse().ignore();
     if (spremembe) {
       _objaviKasneje();
       notifyListeners();
@@ -448,7 +526,13 @@ class Mikser extends ChangeNotifier {
       preklopi(k.naslov);
     } else if (k.za case final za?) {
       final f = (stanje[k.naslov] as num?)?.toDouble();
-      if (f == null) return;
+      if (f == null) {
+        // Vrednost ni prebrana (npr. gain, ki ga okno ne kaže): vprašaj mizo, nato prištej.
+        _pocakajVrednost(k.naslov).then((ok) {
+          if (ok) _izvedi(k);
+        }).ignore();
+        return;
+      }
       final cilj = k.gain ? gainIzDb(dbIzGaina(f) + za) : (f <= 0 ? 0.0 : fejderIzDb(dbIzFejderja(f) + za));
       _premakni(k.naslov, cilj, cas);
     } else if (k.vrednost case final double v when k.zvezno) {
@@ -561,7 +645,8 @@ class Mikser extends ChangeNotifier {
   List<KorakXr> razcleniXr(String zapis) {
     final out = <KorakXr>[];
     for (final del in zapis.split(';')) {
-      var s = del.trim();
+      // »1, 2, 3« je isto kot »1,2,3«.
+      var s = del.trim().replaceAll(RegExp(r'\s*,\s*'), ',');
       if (s.toUpperCase().startsWith('XR ')) s = s.substring(3).trim();
       if (s.isEmpty) continue;
       final b = s.split(RegExp(r'\s+'));
@@ -744,6 +829,21 @@ class Mikser extends ChangeNotifier {
     if (on) {
       if (_intercomi.containsKey(ime)) return;
       final koraki = razcleniXr(zapis);
+      final manjka = [
+        for (final k in koraki)
+          if (k.idca == 0 && !stanje.containsKey(k.naslov)) k.naslov,
+      ];
+      if (manjka.isNotEmpty && neposredno) {
+        // Zapomni si ga takoj (rdeč okvir, dvojni klik), vrednosti pa preberi, preden jih spremeniš.
+        _intercomi[ime] = {};
+        _posodobiGovorijo();
+        Future.wait(manjka.toSet().map(_pocakajVrednost)).then((_) {
+          if (!_intercomi.containsKey(ime)) return;
+          _intercomi.remove(ime);
+          _intercom(ime, zapis, true);
+        }).ignore();
+        return;
+      }
       final prej = <String, Object>{};
       for (final k in koraki) {
         if (k.idca > 0) {
@@ -802,13 +902,15 @@ class Mikser extends ChangeNotifier {
       final n = Map.of(_zaObjavo)
         ..remove('povezan')
         ..remove('idca')
-        ..remove('intercom');
+        ..remove('intercom')
+        ..remove('berem');
       vsem?.call({
         'vrsta': 'mikser',
         'n': n,
         'povezan': povezan,
         if (_zaObjavo.containsKey('idca')) 'idca': _idcaJson,
         if (_zaObjavo.containsKey('intercom')) 'intercom': govorijo,
+        'berem': beremVseh > 0,
       });
       _zaObjavo.clear();
     });
@@ -824,6 +926,7 @@ class Mikser extends ChangeNotifier {
       'neposredno': neposredno,
       'idca': _idcaJson,
       'intercom': govorijo,
+      'berem': beremVseh > 0,
       'skupine': [for (final s in Nastavitve.aplikacija.mikserSkupine) s.vJson()],
     });
   }
@@ -854,6 +957,7 @@ class Mikser extends ChangeNotifier {
       }
     }
     if (j['povezan'] is bool) povezan = j['povezan'] as bool;
+    if (j['berem'] is bool) _beremPriVodji = j['berem'] as bool;
     if (j['intercom'] case final List g) govorijo = List.unmodifiable(g.map((e) => e.toString()));
     if (j['idca'] case final Map m) {
       idca

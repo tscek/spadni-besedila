@@ -34,6 +34,9 @@ class SimXr implements PrenosOsc {
     '/headamp/01/gain': gainIzDb(20),
   };
   final nastavljeno = <Osc>[];
+
+  /// Toliko prvih vprašanj ostane brez odgovora (izgubljeni paketi).
+  int izgubi = 0;
   final _iz = StreamController<Uint8List>.broadcast();
   String? ip;
 
@@ -50,6 +53,10 @@ class SimXr implements PrenosOsc {
       if (o.naslov == '/xinfo') {
         _odgovori(const Osc('/xinfo', ['192.168.1.50', 'XR18', 'XR18', '1.18']));
       } else if (o.argumenti.isEmpty) {
+        if (izgubi > 0) {
+          izgubi--;
+          continue;
+        }
         if (stanje[o.naslov] case final v?) _odgovori(Osc(o.naslov, [v]));
       } else {
         stanje[o.naslov] = o.argumenti.first;
@@ -98,6 +105,9 @@ Future<(Mikser, SimXr)> _povezan() async {
   await Nastavitve.aplikacija.nastaviMikserIp('192.168.1.50');
   await m.preveri();
   await Future<void>.delayed(const Duration(milliseconds: 50));
+  for (var i = 0; i < 100 && m.berem; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
   return (m, sim);
 }
 
@@ -107,6 +117,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     Nastavitve.aplikacija = Nastavitve()..mikserPrehod = 0;
+    Mikser.pocakajPoKrogu = 20;
   });
 
   test('OSC: zapis in branje sporočila, svežnja in pretvorba dB', () {
@@ -410,6 +421,41 @@ void main() {
     m.nastavi('/ch/05/mix/fader', 0.6);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(sim.stanje['/ch/05/mix/fader'], closeTo(0.6, 0.0001));
+  });
+
+  test('branje mize: izgubljeni odgovori se preberejo znova; gain brez vrednosti se najprej prebere', () async {
+    final sim = SimXr()..izgubi = 60;
+    final m = Mikser()..ustvari = (() => sim);
+    addTearDown(m.odklopi);
+    await Nastavitve.aplikacija.nastaviMikserIp('192.168.1.50');
+    await m.preveri();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(m.povezan, isTrue);
+    for (var i = 0; i < 100 && m.berem; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(m.berem, isFalse);
+    expect(m.ime(Trak.vsi[0]), 'Tomaž');
+    expect(m.fejder('/ch/02/mix/fader'), 0.5);
+    for (final t in Trak.vsi) {
+      expect(m.stanje[t.fejder], isNotNull, reason: t.fejder);
+    }
+
+    // Gain, ki ga aplikacija nima: najprej ga vpraša, nato prišteje.
+    m.stanje.remove('/headamp/01/gain');
+    m.izvediZapis('XR gain 1 +=5 0s');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(dbIzGaina(sim.stanje['/headamp/01/gain'] as double), closeTo(25, 0.01));
+  });
+
+  test('seznam kanalov s presledki za vejico', () {
+    final m = Mikser();
+    expect(m.razcleniXr('XR mix 1, 2, 4 off').map((k) => k.naslov), [
+      '/ch/01/mix/lr',
+      '/ch/02/mix/lr',
+      '/ch/04/mix/lr',
+    ]);
+    expect(m.razcleniXr('XR fader 3, 5 -=10').map((k) => k.za), [-10, -10]);
   });
 
   test('intercom: zapomni vrednosti, izvede ukaze, ob izklopu ali ŠPILEJ vrne; prek vodje', () async {

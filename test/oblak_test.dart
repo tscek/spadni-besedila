@@ -198,6 +198,43 @@ void main() {
     await _pocakaj(() => !sledilec.povezan);
   });
 
+  test('mešalka prek interneta: spremembe se zlijejo v celo stanje, merilniki ga ne povozijo', () async {
+    final oblak = _Oblak();
+    final s = StreznikOblak(oblak, _kljuc);
+    await s.zacni(await _baza(), (_) {});
+    addTearDown(s.ustavi);
+    s.poslji(
+      jsonEncode({
+        'vrsta': 'mikser',
+        'vse': true,
+        'n': {'/a': 1, '/b': 2},
+        'povezan': false,
+      }),
+    );
+    s.poslji(
+      jsonEncode({
+        'vrsta': 'mikser',
+        'n': {'/b': 3},
+        'povezan': true,
+      }),
+    );
+    s.poslji(
+      jsonEncode({
+        'vrsta': 'mikser',
+        'm': {'ch01': 50},
+      }),
+    );
+    await _pocakaj(() {
+      final z = (oblak.koren['spil'] as Map?)?[_kljuc]?['zadnje'] as Map?;
+      return z?['mikser'] != null && z?['mikserMeri'] != null && (z!['mikser'] as String).contains('"povezan":true');
+    });
+    final z = ((oblak.koren['spil'] as Map)[_kljuc] as Map)['zadnje'] as Map;
+    final m = jsonDecode(z['mikser'] as String) as Map;
+    expect(m['vse'], isTrue);
+    expect(m['n'], {'/a': 1, '/b': 3});
+    expect(m['povezan'], isTrue);
+  });
+
   test('Auto: z vodjo prek interneta se poveže šele, ko ga na WiFi-ju ni', () async {
     final baza = await _baza();
     final oblak = _Oblak();

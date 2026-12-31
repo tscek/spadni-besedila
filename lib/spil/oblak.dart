@@ -269,8 +269,43 @@ class StreznikOblak implements StreznikVodje {
       return;
     }
     if (vrsta.isEmpty || vrsta == 'utrip') return;
+    if (vrsta == 'mikser') {
+      final k = _mikser(sporocilo);
+      if (k == null) return;
+      vrsta = k.vrsta;
+      sporocilo = k.sporocilo;
+    }
     _cakajo[vrsta] = sporocilo;
     if (_ponastavljeno && _pisem.add(vrsta)) _pisi(vrsta);
+  }
+
+  /// Celotno stanje mešalke, kot ga ima vodja: v bazi ostane le zadnje sporočilo vrste, zato se spremembe
+  /// zlijejo v celo stanje (sledilec, ki se poveže kasneje ali zamudi kakšno spremembo, ima vse).
+  /// Merilniki gredo posebej, da ne povozijo stanja.
+  Map<String, dynamic>? _stanjeMikserja;
+
+  ({String vrsta, String sporocilo})? _mikser(String sporocilo) {
+    final Map<String, dynamic> j;
+    try {
+      j = jsonDecode(sporocilo) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+    if (j.containsKey('m')) return (vrsta: 'mikserMeri', sporocilo: sporocilo);
+    final prej = _stanjeMikserja;
+    if (j['vse'] == true || prej == null) {
+      _stanjeMikserja = {
+        ...j,
+        'vse': true,
+        'n': {...?(j['n'] as Map?)},
+      };
+    } else {
+      (prej['n'] as Map).addAll((j['n'] as Map?) ?? const {});
+      for (final k in j.keys) {
+        if (k != 'n' && k != 'vse') prej[k] = j[k];
+      }
+    }
+    return (vrsta: 'mikser', sporocilo: jsonEncode(_stanjeMikserja));
   }
 
   Future<void> _pisi(String vrsta) async {
@@ -351,7 +386,7 @@ class KanalOblak implements KanalVodje {
   static const tisinaVodje = Duration(seconds: 15);
 
   /// Ta sporočila se ob povezavi ne ponovijo (veljajo le v trenutku, ko jih vodja pošlje).
-  static const _samoSproti = {'preizkus', 'snemanjeUkaz', 'zvokUkaz', 'mikserUkaz', 'glasbaUkaz'};
+  static const _samoSproti = {'preizkus', 'snemanjeUkaz', 'zvokUkaz', 'mikserUkaz', 'glasbaUkaz', 'mikserMeri'};
 
   final _sporocila = StreamController<dynamic>();
   final _pripravljen = Completer<void>();
