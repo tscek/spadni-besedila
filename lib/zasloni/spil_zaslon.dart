@@ -24,6 +24,7 @@ enum PrivzetaVloga { auto, sama, vodja, sledilec }
 
 const _kljucVloge = 'vloga_naprave';
 const _kljucVodje = 'zadnji_vodja';
+const _kljucVodij = 'zadnji_vodje';
 
 Future<PrivzetaVloga> privzetaVloga() async {
   final v = (await SharedPreferences.getInstance()).getString(_kljucVloge);
@@ -295,7 +296,13 @@ class SpilGumb extends StatelessWidget {
   Future<void> _odpriVodjo(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
     if (!context.mounted) return;
-    final c = TextEditingController(text: prefs.getString(_kljucVodje) ?? '');
+    // Zadnji naslovi: na napravi in pri članu v bazi (Safari na iPadu po tednu dni pobriše shrambo strani).
+    final zadnji = [
+      ...?prefs.getStringList(_kljucVodij),
+      ?prefs.getString(_kljucVodje),
+      ...(baza.mojeNastavitve[_kljucVodje] ?? '').split(',').where((x) => x.trim().isNotEmpty),
+    ].map((x) => x.trim()).toSet().toList();
+    final c = TextEditingController(text: zadnji.firstOrNull ?? '');
     final vnos = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -317,6 +324,22 @@ class SpilGumb extends StatelessWidget {
               decoration: const InputDecoration(labelText: 'Naslov vodje', hintText: '192.168.1.5'),
               onSubmitted: (s) => Navigator.pop(context, s),
             ),
+            if (zadnji.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final z in zadnji.take(3))
+                    ActionChip(
+                      key: ValueKey('zadnji-vodja-$z'),
+                      avatar: const Icon(Icons.history, size: 16),
+                      label: Text(z),
+                      onPressed: () => Navigator.pop(context, z),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
         actions: [
@@ -328,7 +351,11 @@ class SpilGumb extends StatelessWidget {
     c.dispose();
     final ws = naslovWebSocket(vnos ?? '');
     if (ws == null) return;
-    await prefs.setString(_kljucVodje, vnos!.trim());
+    final nov = vnos!.trim();
+    final seznam = [nov, ...zadnji.where((x) => x != nov)].take(3).toList();
+    await prefs.setString(_kljucVodje, nov);
+    await prefs.setStringList(_kljucVodij, seznam);
+    await baza.shraniMojoNastavitev(apiZaKlicaje(baza, prijava), _kljucVodje, seznam.join(','));
     await launchUrl(Uri.parse('http://${ws.host}:${ws.port}/'), webOnlyWindowName: '_self');
   }
 

@@ -224,6 +224,23 @@ Future<void> main(List<String> argumenti) async {
   baza.addListener(() {
     if (spil.ponujaj && spil.vloga == VlogaSpila.nic) spil.isciVodjoVOzadju();
   });
+  // iPad je vprašal po risbah člana, za katerega vodja nima nobene.
+  final opozorjeniBrezRisb = <String>{};
+  RisbeClanov.brezRisb.addListener(() {
+    final clan = RisbeClanov.brezRisb.value;
+    if (clan == null) return;
+    RisbeClanov.brezRisb.value = null;
+    if (!opozorjeniBrezRisb.add(clan)) return; // enkrat na zagon
+    sporocila.currentState?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text(
+          'Za člana ${baza.imeClanaZ(clan)} ta naprava nima risb. Osveži jo z internetom, da jih prenese '
+          '(stanje: ⋮ → Stanje naprave).',
+        ),
+      ),
+    );
+  });
   // Ob povezavi z vodjo (tudi ob samodejnem preklopu WiFi ↔ internet) kratko obvestilo, ki izgine samo.
   String? prejsnjaPovezava;
   spil.ponujenVodja.addListener(() => spil.ponujenVodja.value = null);

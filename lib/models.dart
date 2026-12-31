@@ -653,7 +653,7 @@ class PosnetekPesmi {
 }
 
 /// Kos posnetka špila: zaporedna številka, začetek (prava ura) in dolžina.
-typedef KosSnemanja = ({int i, DateTime zacetek, int sekund});
+typedef KosSnemanja = ({int i, DateTime zacetek, int sekund, String d});
 
 /// Posneti špil (list Snemanja): naslov (nastop ali datum), stanje in video na YouTubu.
 class Snemanje {
@@ -679,7 +679,12 @@ class Snemanje {
       kosi = [
         for (final k in j.whereType<Map>())
           if (DateTime.tryParse(k['z']?.toString() ?? '') case final z?)
-            (i: (k['i'] as num).toInt(), zacetek: z, sekund: (k['t'] as num? ?? 0).toInt()),
+            (
+              i: (k['i'] as num).toInt(),
+              zacetek: z,
+              sekund: (k['t'] as num? ?? 0).toInt(),
+              d: k['d']?.toString() ?? '',
+            ),
       ]..sort((a, b) => a.i.compareTo(b.i));
     } catch (_) {}
     return Snemanje(
@@ -714,6 +719,7 @@ class Snemanje {
     if (youtube.isNotEmpty) return 'Na YouTubu';
     if (stanje == 'snema') return 'Snema';
     if (stanje != 'posneto') return stanje.isEmpty ? 'Ni posneto' : stanje;
+    if (video == 'zadržano') return 'Zadržano: na YouTube gre, ko ga naložiš';
     if (video.startsWith('napaka')) {
       return 'Napaka pri videu (${video.substring(6).replaceFirst(RegExp(r'^:\s*'), '')})';
     }
@@ -722,6 +728,9 @@ class Snemanje {
     if (video == 'obdelava') return 'Video se dela';
     return 'Posneto, čaka na video';
   }
+
+  /// Samodejno nalaganje na YouTube je zadržano (novo snemanje, dokler ga vodja ne naloži ali spusti).
+  bool get zadrzano => video == 'zadržano';
 
   /// Ali lahko vodja zahteva video zdaj.
   bool lahkoNarediVideo([DateTime? zdaj]) {

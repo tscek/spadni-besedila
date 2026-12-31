@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../risbe.dart';
 import '../baza.dart';
 import '../config.dart';
 import 'streznik.dart';
@@ -240,13 +241,14 @@ class StreznikIo implements StreznikVodje {
         final clan = p['clan'] ?? '';
         if (clan.isEmpty) return jsonEncode({});
         final jaz = clan == baza.clanId;
-        return jsonEncode(
-          await baza.risbeClanov.zaClana(
-            clan,
-            svoje: jaz ? baza.risbe : null,
-            pesmi: jaz ? baza.pesmi.map((x) => x.id) : const [],
-          ),
+        final risbe = await baza.risbeClanov.zaClana(
+          clan,
+          svoje: jaz ? baza.risbe : null,
+          pesmi: jaz ? baza.pesmi.map((x) => x.id) : const [],
         );
+        // Vodja nima nobene risbe tega člana: verjetno ni osvežil (z internetom), odkar je član risal.
+        if (risbe.isEmpty) RisbeClanov.brezRisb.value = clan;
+        return jsonEncode(risbe);
       default:
         return jsonEncode({'napaka': 'Neznana akcija'});
     }

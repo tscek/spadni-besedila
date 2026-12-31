@@ -27,6 +27,7 @@ typedef _Povzetek = ({int stevilo, String usklajeno, int neposlanih});
 class _StanjeNapraveZaslonState extends State<StanjeNapraveZaslon> {
   String _verzija = '';
   _Povzetek? _osebne;
+  ({Map<String, int> stevila, String? usklajeno})? _clani;
   _Povzetek? _skupne;
   bool _prenasam = false;
   String? _rezultat;
@@ -48,8 +49,10 @@ class _StanjeNapraveZaslonState extends State<StanjeNapraveZaslon> {
     }
     final o = await baza.risbe.povzetek();
     final s = await baza.risbeSkupne.povzetek();
+    final c = await baza.risbeClanov.povzetek();
     if (!mounted) return;
     setState(() {
+      _clani = c;
       _osebne = o;
       _skupne = s;
     });
@@ -117,6 +120,12 @@ class _StanjeNapraveZaslonState extends State<StanjeNapraveZaslon> {
       ('Zadnja osvežitev', baza.zadnjaOsvezitev?.toLocal().toString().split('.').first ?? 'še nikoli'),
       if (baza.neposlano.isNotEmpty) ('Neposlane spremembe', '${baza.neposlano.length}'),
       if (baza.risbeClanovStanje case final r?) ('Risbe članov za špil', r),
+      if (_clani case final c? when baza.smeVoditi)
+        (
+          'Risbe članov pri tej napravi (za iPade na špilu)',
+          '${c.stevila.isEmpty ? 'nobene' : [for (final e in c.stevila.entries) '${baza.imeClanaZ(e.key)} ${e.value}'].join(', ')}'
+              ' · usklajeno: ${DateTime.tryParse(c.usklajeno ?? '')?.toLocal().toString().split('.').first ?? 'še nikoli'}',
+        ),
       if (baza.stanje != null) ('Sporočilo osvežitve', baza.stanje!),
       if (baza.napaka != null) ('Napaka osvežitve', baza.napaka!),
     ];

@@ -182,6 +182,14 @@ class Api {
   /// GitHub naj takoj naredi video posnetega špila. Vrne {vrstica} (list Snemanja).
   Future<Map<String, dynamic>> narediVideo(String id) => _post({'akcija': 'narediVideo', 'id': id});
 
+  /// Snemanje: zadrzi / spusti samodejno nalaganje ali izbrisi. Vrne {vrstica} ali {izbrisano}.
+  Future<Map<String, dynamic>> snemanjeUkaz(String id, String ukaz) =>
+      _post({'akcija': 'snemanjeUkaz', 'id': id, 'ukaz': ukaz});
+
+  /// En kos posnetka špila za poslušanje: {base64}.
+  Future<Map<String, dynamic>> kosZaPoslusanje(String id, String d) =>
+      _post({'akcija': 'kosZaPoslusanje', 'id': id, 'd': d});
+
   /// Playback z vokalom nazaj. Vrne {vrstica}.
   Future<Map<String, dynamic>> vrniIzvirnik(String pesem) => _post({'akcija': 'vrniIzvirnik', 'pesem': pesem});
 

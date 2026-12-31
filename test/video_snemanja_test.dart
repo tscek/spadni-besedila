@@ -86,6 +86,9 @@ void main() {
         }
         final telo = jsonDecode(r.body) as Map<String, dynamic>;
         poslano.add(telo);
+        if (telo['akcija'] == 'snemanjeUkaz' && telo['ukaz'] == 'izbrisi') {
+          return http.Response.bytes(utf8.encode(jsonEncode({'izbrisano': telo['id']})), 200);
+        }
         return http.Response.bytes(
           utf8.encode(jsonEncode({'vrstica': _vrstica(telo['id'] as String, video: 'zahtevan')})),
           200,
@@ -113,13 +116,28 @@ void main() {
     );
     expect(find.byKey(const ValueKey('naredi-video-star')), findsNothing);
 
-    await t.tap(find.byKey(const ValueKey('naredi-video-nov')).last);
+    expect(find.byKey(const ValueKey('meni-snemanja-star')), findsNothing);
+
+    await t.tap(find.byKey(const ValueKey('meni-snemanja-nov')));
+    await t.pumpAndSettle();
+    expect(find.text('Poslušaj'), findsOneWidget);
+    await t.tap(find.text('Naloži na YouTube zdaj'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await t.pumpAndSettle();
     expect(poslano.single['akcija'], 'narediVideo');
     expect(poslano.single['id'], 'nov');
     expect(baza.snemanja.firstWhere((s) => s.id == 'nov').video, 'zahtevan');
-    expect(find.byKey(const ValueKey('naredi-video-nov')), findsNothing);
     expect(find.textContaining('Video je zahtevan'), findsWidgets);
+
+    // Izbris s potrditvijo.
+    await t.tap(find.byKey(const ValueKey('meni-snemanja-nov')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Izbriši posnetek'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('izbrisi-snemanje-potrdi')));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pumpAndSettle();
+    expect(poslano.last, containsPair('ukaz', 'izbrisi'));
+    expect(baza.snemanja.where((s) => s.id == 'nov'), isEmpty);
   });
 }

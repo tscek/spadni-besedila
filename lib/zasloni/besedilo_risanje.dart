@@ -92,6 +92,9 @@ class _BesediloZRisanjemState extends State<BesediloZRisanjem> with RisanjeNaStr
   // Ščip: prsti na zaslonu, začetna razdalja in povečava (začasna, samo za ta ogled).
   final _prsti = <int, Offset>{};
   double? _zacetnaRazdalja;
+
+  /// Na zaslonu so bili več kot 2 prsta: ščipa ni, dokler se ne dvignejo vsi.
+  bool _brezScipa = false;
   double _zacetnaPovecava = 1;
   Offset? _zadnjeSredisce;
   double _povecava = 1;
@@ -266,7 +269,16 @@ class _BesediloZRisanjemState extends State<BesediloZRisanjem> with RisanjeNaStr
 
   void _dol(PointerDownEvent e) {
     _prsti[e.pointer] = e.position;
-    if (_prsti.length == 2) {
+    if (_prsti.length > 2) {
+      // Tretji prst: to je gesta (npr. tap s tremi prsti), ne ščip. Povečava se vrne in ščip počaka,
+      // da se dvignejo vsi prsti (sicer bi preostala dva primerjal z razdaljo prvih dveh).
+      if (_zacetnaRazdalja != null && _povecava != _zacetnaPovecava) setState(() => _povecava = _zacetnaPovecava);
+      _zacetnaRazdalja = null;
+      _zadnjeSredisce = null;
+      _brezScipa = true;
+      return;
+    }
+    if (_prsti.length == 2 && !_brezScipa) {
       final t = _prsti.values.toList();
       _zacetnaRazdalja = (t[0] - t[1]).distance;
       _zacetnaPovecava = _povecava;
@@ -295,6 +307,7 @@ class _BesediloZRisanjemState extends State<BesediloZRisanjem> with RisanjeNaStr
 
   void _gor(PointerEvent e) {
     _prsti.remove(e.pointer);
+    if (_prsti.isEmpty) _brezScipa = false;
     if (_prsti.length < 2) {
       _zacetnaRazdalja = null;
       _zadnjeSredisce = null;

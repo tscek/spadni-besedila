@@ -703,6 +703,18 @@ class RisbeClanov {
   }
 
   static const _kljucNadaljuj = 'risbe/_clani_nadaljuj.txt';
+
+  /// Član, za katerega je iPad vprašal po risbah, vodja pa zanj nima nobene (obvestilo na vodji).
+  static final brezRisb = ValueNotifier<String?>(null);
+
+  /// Število risb po članih (za Stanje naprave) in čas zadnje uskladitve z Drivom.
+  Future<({Map<String, int> stevila, String? usklajeno})> povzetek() async => (
+    stevila: {
+      for (final e in (await _nalozi()).entries)
+        if (e.value.isNotEmpty) e.key: e.value.length,
+    },
+    usklajeno: await _shramba.beriBesedilo(_kljucOd),
+  );
 }
 
 double _zaokrozi(double v) => (v * 10000).roundToDouble() / 10000;

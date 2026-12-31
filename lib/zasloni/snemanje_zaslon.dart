@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../api.dart';
 import '../baza.dart';
 import '../config.dart';
 import '../models.dart';
 import '../runda.dart' show casBesedilo;
 import '../snemanje.dart';
+import '../uvodi.dart' show PredvajalnikZvoka;
 import 'youtube.dart';
 
 /// Ali sme ta naprava voditi snemanje: administrator v aplikaciji (ne iPad prek vodje).
@@ -212,12 +215,18 @@ Future<void> pokaziSnemanja(BuildContext context, Baza baza) => showModalBottomS
                 child: ListView(
                   shrinkWrap: true,
                   children: [
-                    for (final sn in baza.snemanja)
+                    // Najprej tista, ki še niso na YouTubu (zadržana, čakajo, napaka).
+                    for (final sn in [
+                      ...baza.snemanja.where((x) => x.youtube.isEmpty),
+                      ...baza.snemanja.where((x) => x.youtube.isNotEmpty),
+                    ])
                       ListTile(
                         key: ValueKey('snemanje-${sn.id}'),
                         leading: Icon(
                           sn.youtube.isNotEmpty
                               ? Icons.check_circle_outline
+                              : sn.zadrzano
+                              ? Icons.pause_circle_outline
                               : sn.video.startsWith('napaka')
                               ? Icons.error_outline
                               : Icons.schedule,
@@ -242,8 +251,8 @@ Future<void> pokaziSnemanja(BuildContext context, Baza baza) => showModalBottomS
                                 onPressed: () =>
                                     launchUrl(Uri.parse(sn.povezava()!), mode: LaunchMode.externalApplication),
                               )
-                            : baza.smeZahtevatiVideo && sn.lahkoNarediVideo()
-                            ? GumbNarediVideo(baza: baza, snemanje: sn)
+                            : baza.smeZahtevatiVideo && sn.stanje == 'posneto'
+                            ? MeniSnemanja(baza: baza, snemanje: sn)
                             : null,
                       ),
                   ],
@@ -417,4 +426,251 @@ Future<void> zacniSnemanje(BuildContext context, Baza baza) async {
   if (ok != true) return;
   if (tuSnema) await s.nastaviVhod(vhod);
   await s.zacni(naslov: naslov.text, nastop: izbran?.id ?? '', zasedba: izbran?.zasedba ?? baza.zasedba, tu: tuSnema);
+}
+
+/// Meni posnetega špila, ki še ni na YouTubu: poslušaj, naloži zdaj, zadrži / spusti samodejno, izbriši.
+class MeniSnemanja extends StatefulWidget {
+  const MeniSnemanja({super.key, required this.baza, required this.snemanje});
+
+  final Baza baza;
+  final Snemanje snemanje;
+
+  @override
+  State<MeniSnemanja> createState() => _MeniSnemanjaState();
+}
+
+class _MeniSnemanjaState extends State<MeniSnemanja> {
+  var _delam = false;
+
+  Future<void> _izvedi(String v) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final api = SnemanjeSpila.aplikacija.api?.call();
+    if (api == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('Za to je potreben internet in prijava.')));
+      return;
+    }
+    final sn = widget.snemanje;
+    if (v == 'poslusaj') {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => PoslusajSnemanje(api: api, snemanje: sn),
+      );
+      return;
+    }
+    if (v == 'izbrisi') {
+      final da = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Izbrišem posnetek?'),
+          content: Text(
+            '»${sn.naslov}« (${casBesedilo(sn.trajanje)}) se izbriše z Drive. Tega ni mogoče razveljaviti.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Prekliči')),
+            FilledButton(
+              key: const ValueKey('izbrisi-snemanje-potrdi'),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Izbriši'),
+            ),
+          ],
+        ),
+      );
+      if (da != true) return;
+    }
+    setState(() => _delam = true);
+    try {
+      if (v == 'nalozi') {
+        await widget.baza.narediVideo(api, sn.id);
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Video je zahtevan. Na YouTubu bo v 10 do 30 minutah (nato Osveži).')),
+        );
+      } else {
+        await widget.baza.snemanjeUkaz(api, sn.id, v);
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Ni uspelo: $e')));
+    } finally {
+      if (mounted) setState(() => _delam = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sn = widget.snemanje;
+    if (_delam) {
+      return const SizedBox(
+        width: 40,
+        height: 40,
+        child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    return PopupMenuButton<String>(
+      key: ValueKey('meni-snemanja-${sn.id}'),
+      tooltip: 'Možnosti posnetka',
+      onSelected: _izvedi,
+      itemBuilder: (_) => [
+        if (sn.kosi.isNotEmpty)
+          const PopupMenuItem(
+            value: 'poslusaj',
+            child: ListTile(leading: Icon(Icons.play_arrow), title: Text('Poslušaj')),
+          ),
+        if (sn.lahkoNarediVideo())
+          const PopupMenuItem(
+            value: 'nalozi',
+            child: ListTile(leading: Icon(Icons.movie_creation_outlined), title: Text('Naloži na YouTube zdaj')),
+          ),
+        if (sn.zadrzano)
+          const PopupMenuItem(
+            value: 'spusti',
+            child: ListTile(leading: Icon(Icons.schedule), title: Text('Naloži samodejno (ob 13.30 ali 23.00)')),
+          )
+        else if (sn.video.isEmpty || sn.video.startsWith('napaka'))
+          const PopupMenuItem(
+            value: 'zadrzi',
+            child: ListTile(leading: Icon(Icons.pause_circle_outline), title: Text('Zadrži (ne nalagaj samodejno)')),
+          ),
+        const PopupMenuItem(
+          value: 'izbrisi',
+          child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Izbriši posnetek')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Poslušanje posnetka: kosi se prenašajo z Drive enega za drugim.
+class PoslusajSnemanje extends StatefulWidget {
+  const PoslusajSnemanje({super.key, required this.api, required this.snemanje});
+
+  final Api api;
+  final Snemanje snemanje;
+
+  @override
+  State<PoslusajSnemanje> createState() => _PoslusajSnemanjeState();
+}
+
+class _PoslusajSnemanjeState extends State<PoslusajSnemanje> {
+  final _p = PredvajalnikZvoka.tovarna();
+  final List<StreamSubscription<Object?>> _narocnine = [];
+  int _kos = 0;
+  bool _nalagam = true;
+  bool _igra = false;
+  String? _napaka;
+  Duration _poz = Duration.zero;
+  Duration _dolzina = Duration.zero;
+
+  List<KosSnemanja> get _kosi => [
+    for (final k in widget.snemanje.kosi)
+      if (k.d.isNotEmpty) k,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _narocnine
+      ..add(_p.pozicija.listen((d) => mounted ? setState(() => _poz = d) : null))
+      ..add(
+        _p.konec.listen((_) {
+          if (_kos + 1 < _kosi.length) _odpri(_kos + 1);
+        }),
+      );
+    _odpri(0);
+  }
+
+  Future<void> _odpri(int i, {Duration od = Duration.zero}) async {
+    setState(() {
+      _kos = i;
+      _nalagam = true;
+      _napaka = null;
+      _poz = od;
+    });
+    try {
+      await _p.ustavi();
+      final odg = await widget.api.kosZaPoslusanje(widget.snemanje.id, _kosi[i].d);
+      final bajti = base64Decode(odg['base64'] as String);
+      final d = await _p.odpri(bajti, 'audio/mp4');
+      if (!mounted) return;
+      _dolzina = d ?? Duration(seconds: _kosi[i].sekund);
+      await _p.predvajaj(od);
+      setState(() {
+        _nalagam = false;
+        _igra = true;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _nalagam = false;
+          _napaka = '$e';
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final n in _narocnine) {
+      n.cancel();
+    }
+    _p.ustavi();
+    _p.zapri();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kosi = _kosi;
+    final max = _dolzina.inMilliseconds <= 0 ? 1.0 : _dolzina.inMilliseconds.toDouble();
+    return AlertDialog(
+      title: Text(widget.snemanje.naslov),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(kosi.isEmpty ? 'Posnetek nima kosov na Drivu.' : 'Del ${_kos + 1} od ${kosi.length}'),
+            if (_napaka != null) Text(_napaka!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Slider(
+              value: _poz.inMilliseconds.clamp(0, max).toDouble(),
+              max: max,
+              onChanged: _nalagam || kosi.isEmpty ? null : (v) => _p.predvajaj(Duration(milliseconds: v.round())),
+            ),
+            Text('${casBesedilo(_poz)} / ${casBesedilo(_dolzina)}'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'Prejšnji del',
+                  icon: const Icon(Icons.skip_previous),
+                  onPressed: _kos > 0 && !_nalagam ? () => _odpri(_kos - 1) : null,
+                ),
+                _nalagam
+                    ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())
+                    : IconButton.filled(
+                        key: const ValueKey('poslusaj-predvajaj'),
+                        iconSize: 32,
+                        icon: Icon(_igra ? Icons.pause : Icons.play_arrow),
+                        onPressed: kosi.isEmpty
+                            ? null
+                            : () async {
+                                if (_igra) {
+                                  await _p.ustavi();
+                                } else {
+                                  await _p.predvajaj(_poz);
+                                }
+                                setState(() => _igra = !_igra);
+                              },
+                      ),
+                IconButton(
+                  tooltip: 'Naslednji del',
+                  icon: const Icon(Icons.skip_next),
+                  onPressed: _kos + 1 < kosi.length && !_nalagam ? () => _odpri(_kos + 1) : null,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Zapri'))],
+    );
+  }
 }

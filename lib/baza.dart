@@ -77,6 +77,16 @@ class Baza extends ChangeNotifier {
     if (odg['vrstica'] case final Map v) await _zamenjajVrstico('Snemanja', v.cast<String, dynamic>());
   }
 
+  /// Zadrži ali spusti samodejno nalaganje na YouTube ([ukaz] zadrzi / spusti) ali izbriše snemanje (izbrisi).
+  Future<void> snemanjeUkaz(Api api, String id, String ukaz) async {
+    final odg = await api.snemanjeUkaz(id, ukaz);
+    if (odg['izbrisano'] != null) {
+      await _zamenjajVrstico('Snemanja', null, izbrisi: id);
+    } else if (odg['vrstica'] case final Map v) {
+      await _zamenjajVrstico('Snemanja', v.cast<String, dynamic>());
+    }
+  }
+
   KnjiznicaMidi midi = KnjiznicaMidi();
   DateTime? zadnjaOsvezitev;
   Map<String, dynamic> _podatki = {};
