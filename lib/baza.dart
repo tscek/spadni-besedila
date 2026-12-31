@@ -852,6 +852,25 @@ class Baza extends ChangeNotifier {
     'tyros': {'kanal': kanal, 'banka': banka},
   });
 
+  /// Gumba v oknu runde (ŠPILEJ!! in PAVZA), enotna za vso zasedbo; null, dokler ju administrator ne nastavi.
+  GumbRunde? gumbRunde(bool pavza) {
+    final r = _spil['runda'];
+    final g = r is Map ? r[pavza ? 'pavza' : 'igranje'] : null;
+    if (g is! Map) return null;
+    final napis = besedilo(g['napis']);
+    final barva = g['barva'];
+    if (napis.isEmpty || barva is! num) return null;
+    return GumbRunde(napis: napis, barva: barva.toInt(), midi: besedilo(g['midi']));
+  }
+
+  Future<void> shraniGumbeRunde(Api api, {required GumbRunde pavza, required GumbRunde igranje}) {
+    Map<String, Object> j(GumbRunde g) => {'napis': g.napis, 'barva': g.barva, 'midi': g.midi};
+    return _shraniSpil(api, {
+      ..._spil,
+      'runda': {'pavza': j(pavza), 'igranje': j(igranje)},
+    });
+  }
+
   Future<void> _shraniSpil(Api api, Map<String, dynamic> j) async {
     final vsebina = jsonEncode(j);
     await api.shraniSpil(vsebina);

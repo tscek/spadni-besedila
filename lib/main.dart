@@ -74,6 +74,10 @@ Future<void> main(List<String> argumenti) async {
     // MIDI gumbov FX gre na špilu na napravo »FX MIDI iz te naprave«.
     ..midi = ((ukazi) => ZvokSpila.aplikacija.posljiMidiZapis(ukazi, baza.midi));
   ZvokSpila.aplikacija.knjiznica = () => baza.midi;
+  // Gumba runde (ŠPILEJ!!, PAVZA) sta enotna za zasedbo: iz baze, nastavi ju administrator.
+  void gumbaRunde() => Nastavitve.aplikacija.prevzemiGumbeRunde(baza.gumbRunde(true), baza.gumbRunde(false));
+  baza.addListener(gumbaRunde);
+  gumbaRunde();
   // Mešalka XR18: upravlja jo vodja (ali naprava z »Mešalka iz te naprave«), drugi prek vodje.
   Mikser.aplikacija.smeNeposredno = () =>
       !Config.prekoVodje && (spil.vloga != VlogaSpila.sledilec || Nastavitve.aplikacija.mikserTu);

@@ -894,6 +894,16 @@ class Nastavitve extends ChangeNotifier {
     return _shrani((p) => p.setStringList(_poljaVrste, [for (final x in v) x.name]));
   }
 
+  /// Gumba runde iz baze (enotna za zasedbo, nastavi administrator); lokalni ostaneta kot rezerva.
+  void prevzemiGumbeRunde(GumbRunde? p, GumbRunde? i) {
+    if ((p == null || _enaka(p, pavza)) && (i == null || _enaka(i, igranje))) return;
+    if (p != null) pavza = p;
+    if (i != null) igranje = i;
+    notifyListeners();
+  }
+
+  static bool _enaka(GumbRunde a, GumbRunde b) => a.napis == b.napis && a.barva == b.barva && a.midi == b.midi;
+
   /// [pavzo] true nastavi gumb za pavzo, sicer gumb za igranje.
   Future<void> nastaviGumbRunde(bool pavzo, GumbRunde g) {
     final k = pavzo ? 'pavza' : 'igranje';

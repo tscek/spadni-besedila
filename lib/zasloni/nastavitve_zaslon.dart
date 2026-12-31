@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -603,9 +604,16 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
           _p(
             'Runda in pavza gumba v oknu ure',
             (c) => [
-              const ListTile(title: Text('Runda in pavza'), subtitle: Text('Gumba v oknu ure zgoraj')),
-              _GumbRundeNastavitev(baza: baza, pavza: true),
-              _GumbRundeNastavitev(baza: baza, pavza: false),
+              ListTile(
+                title: const Text('Runda in pavza'),
+                subtitle: Text(
+                  admin
+                      ? 'Gumba v oknu ure zgoraj; enaka sta za vse v zasedbi'
+                      : 'Gumba v oknu ure zgoraj; enaka za vse v zasedbi, nastavi ju administrator',
+                ),
+              ),
+              _GumbRundeNastavitev(baza: baza, pavza: true, api: admin ? Api(prijava.zeton) : null),
+              _GumbRundeNastavitev(baza: baza, pavza: false, api: admin ? Api(prijava.zeton) : null),
             ],
           ),
         ],
@@ -840,10 +848,13 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
 
 /// Napis, barva in MIDI ukaz enega gumba v oknu runde.
 class _GumbRundeNastavitev extends StatefulWidget {
-  const _GumbRundeNastavitev({required this.baza, required this.pavza});
+  const _GumbRundeNastavitev({required this.baza, required this.pavza, this.api});
 
   final Baza baza;
   final bool pavza;
+
+  /// Samo administrator: shrani v bazo za vso zasedbo (drugi gumba le vidijo).
+  final Api? api;
 
   @override
   State<_GumbRundeNastavitev> createState() => _GumbRundeNastavitevState();
@@ -854,13 +865,39 @@ class _GumbRundeNastavitevState extends State<_GumbRundeNastavitev> {
   late final _napis = TextEditingController(text: _g.napis);
   late final _midi = TextEditingController(text: _g.midi)..addListener(_shrani);
 
-  void _shrani({int? barva}) => Nastavitve.aplikacija.nastaviGumbRunde(
-    widget.pavza,
-    _g.kopija(napis: _napis.text.trim().isEmpty ? null : _napis.text.trim(), midi: _midi.text.trim(), barva: barva),
-  );
+  Timer? _vBazo;
+
+  bool get _smem => widget.api != null;
+
+  @override
+  void initState() {
+    super.initState();
+    // Administrator prvič: dotedanja gumba s te naprave postaneta skupna.
+    final api = widget.api;
+    if (api != null && widget.pavza && widget.baza.gumbRunde(true) == null) {
+      final n = Nastavitve.aplikacija;
+      widget.baza.shraniGumbeRunde(api, pavza: n.pavza, igranje: n.igranje).catchError((Object _) {});
+    }
+  }
+
+  void _shrani({int? barva}) {
+    if (!_smem) return;
+    Nastavitve.aplikacija.nastaviGumbRunde(
+      widget.pavza,
+      _g.kopija(napis: _napis.text.trim().isEmpty ? null : _napis.text.trim(), midi: _midi.text.trim(), barva: barva),
+    );
+    setState(() {});
+    // V bazo šele, ko neha tipkati.
+    _vBazo?.cancel();
+    _vBazo = Timer(const Duration(milliseconds: 1200), () {
+      final n = Nastavitve.aplikacija;
+      widget.baza.shraniGumbeRunde(widget.api!, pavza: n.pavza, igranje: n.igranje).catchError((Object _) {});
+    });
+  }
 
   @override
   void dispose() {
+    _vBazo?.cancel();
     _napis.dispose();
     _midi.dispose();
     super.dispose();
@@ -878,6 +915,7 @@ class _GumbRundeNastavitevState extends State<_GumbRundeNastavitev> {
               Expanded(
                 child: TextField(
                   controller: _napis,
+                  enabled: _smem,
                   decoration: InputDecoration(
                     labelText: widget.pavza ? 'Gumb za pavzo' : 'Gumb za igranje',
                     border: const OutlineInputBorder(),
@@ -889,7 +927,7 @@ class _GumbRundeNastavitevState extends State<_GumbRundeNastavitev> {
               const SizedBox(width: 8),
               for (final b in barveGumbov)
                 GestureDetector(
-                  onTap: () => _shrani(barva: b.toARGB32()),
+                  onTap: _smem ? () => _shrani(barva: b.toARGB32()) : null,
                   child: Container(
                     margin: const EdgeInsets.symmetric(horizontal: 2),
                     width: 22,
@@ -907,7 +945,10 @@ class _GumbRundeNastavitevState extends State<_GumbRundeNastavitev> {
             ],
           ),
           const SizedBox(height: 8),
-          PoljeMidi(oznaka: 'MIDI ob kliku (neobvezno)', vnos: _midi, knjiznica: widget.baza.midi),
+          if (_smem)
+            PoljeMidi(oznaka: 'MIDI ob kliku (neobvezno)', vnos: _midi, knjiznica: widget.baza.midi)
+          else if (_g.midi.isNotEmpty)
+            Text('MIDI ob kliku: ${_g.midi}', style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
