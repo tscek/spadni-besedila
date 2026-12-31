@@ -317,7 +317,8 @@ Future<void> oknoRunde(BuildContext context, Baza baza) => showDialog<void>(
         final g = pavzo ? n.pavza : n.igranje;
         r.zacni(pavzo);
         if (g.midi.isNotEmpty) Midi.aplikacija.poslji(baza.midi.razsiri(g.midi), knjiznica: baza.midi);
-        Navigator.pop(context);
+        // Ob PAVZI okno ostane odprto (pod ohranjevalnikom): ko ga na tej napravi skriješ, je spet tu.
+        if (!pavzo) Navigator.pop(context);
       }
 
       // Kar že teče, je osivljeno in manjše; drugi gumb je velik.
