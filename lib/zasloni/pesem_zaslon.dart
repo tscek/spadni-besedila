@@ -44,6 +44,10 @@ import 'youtube.dart';
 import 'celozaslonsko_gumb.dart';
 
 class PesemZaslon extends StatefulWidget {
+  /// Na tej napravi kdo riše ali ureja opombe: obračanje (menjava pesmi in pomik) od drugih počaka,
+  /// ob »Končano« pa skoči na trenutno pesem in mesto.
+  static final urejam = ValueNotifier(false);
+
   const PesemZaslon({
     super.key,
     required this.pesem,
@@ -183,6 +187,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
   bool get _naBesedilu => _prikaziBesedilo && _besedila.isNotEmpty;
 
   void _obPomiku() {
+    if (_risem) return;
     final p = widget.spil?.pomik.value;
     if (p == null || p.pesem != widget.pesem.id || p.pdf == _naBesedilu) return;
     _sledi.value = p.polozaj;
@@ -269,6 +274,9 @@ class _PesemZaslonState extends State<PesemZaslon> {
     super.initState();
     _odprte.add(this);
     _risanje.addListener(() {
+      PesemZaslon.urejam.value = _risanje.value;
+      // Konec urejanja: skoči tja, kjer je zdaj naprava, ki pomika vsem.
+      if (!_risanje.value) _obPomiku();
       if (mounted) setState(() {});
     });
     final prikaz = widget.baza.filtri.za(widget.mapa ?? _pesem.mapa).prikaz;
@@ -360,6 +368,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
     _vrsticaPlaybacka.dispose();
     widget.spil?.pomik.removeListener(_obPomiku);
     _sledi.dispose();
+    // Zaslon se zapre med risanjem: obračanje spet velja (po izrisu, ne sredi gradnje drevesa).
+    if (_risanje.value) WidgetsBinding.instance.addPostFrameCallback((_) => PesemZaslon.urejam.value = false);
     _risanje.dispose();
     Midi.aplikacija.zaprta(_pesem);
     Predvajanje.uvodi.obZaprtju(_pesem);

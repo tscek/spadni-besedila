@@ -716,6 +716,7 @@ bool pokaziVsemKotSledilec(
 class SamodejnoSledenje {
   SamodejnoSledenje({required this.spil, required this.baza, required this.prijava, required this.navigator}) {
     spil.addListener(_sprememba);
+    PesemZaslon.urejam.addListener(_sprememba);
   }
 
   final Spil spil;
@@ -736,6 +737,8 @@ class SamodejnoSledenje {
     }
     final s = spil.stanje;
     if (s == null || s == _zadnje) return;
+    // Med risanjem ali urejanjem opomb počaka; ob »Končano« pokaže trenutno pesem.
+    if (PesemZaslon.urejam.value) return;
     _zadnje = s;
     final nav = navigator.currentState;
     // Odprta nadzorna plošča sama kaže pesem vodje, zato je sledenje ne zapre.
@@ -843,6 +846,9 @@ class SledilecZaslon extends StatelessWidget {
 
   static const ime = '/sledilec';
 
+  /// Pesem, ki ostane odprta, dokler član riše ali ureja opombe.
+  static StanjeSpila? _drzano;
+
   final Spil spil;
   final Baza baza;
   final Prijava prijava;
@@ -853,9 +859,12 @@ class SledilecZaslon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([spil, baza]),
+      listenable: Listenable.merge([spil, baza, PesemZaslon.urejam]),
       builder: (context, _) {
-        final s = spil.stanje;
+        // Med risanjem ali urejanjem opomb ostane pesem, ki je bila odprta; ob »Končano« skoči na trenutno.
+        final urejam = PesemZaslon.urejam.value;
+        if (!urejam) _drzano = null;
+        final s = urejam ? (_drzano ??= spil.stanje) : spil.stanje;
         final p = s == null ? null : baza.pesem(s.pesem);
         if (p == null) {
           return Scaffold(
