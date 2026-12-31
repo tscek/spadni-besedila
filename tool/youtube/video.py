@@ -107,8 +107,26 @@ def hms(s: float) -> str:
     return f'{h}:{m:02d}:{sek:02d}' if h else f'{m}:{sek:02d}'
 
 
-def poglavja(pesmi: list[Pesem]) -> list[str]:
-    """Poglavja za opis: prvo mora biti 0:00, vsaj tri, vsako vsaj 10 s."""
+def pavze(kosi: list[Kos], najmanj: float = 60) -> list[tuple[float, float]]:
+    """Izrezane pavze: (mesto reza v videu, dolžina pavze v sekundah). Kratki presledki med kosi niso pavze."""
+    out: list[tuple[float, float]] = []
+    pred = 0.0
+    for a, b in zip(kosi, kosi[1:]):
+        pred += a.sekund
+        vmes = (b.zacetek - a.zacetek).total_seconds() - a.sekund
+        if vmes >= najmanj:
+            out.append((pred, vmes))
+    return out
+
+
+def minute(s: float) -> str:
+    return f'{max(1, round(s / 60))} min'
+
+
+def poglavja(pesmi: list[Pesem], skupaj: float | None = None,
+             izrezi: list[tuple[float, float]] | None = None) -> list[str]:
+    """Poglavja za opis: prvo mora biti 0:00, vsaj tri, vsako vsaj 10 s. S [skupaj] ima vsako še trajanje,
+    z [izrezi] prvo poglavje po pavzi še njeno dolžino."""
     vrstice = [(0.0, 'Začetek')]
     for p in pesmi:
         if p.odmik < 10:
@@ -117,7 +135,31 @@ def poglavja(pesmi: list[Pesem]) -> list[str]:
             vrstice.append((p.odmik, p.naslov))
     if len(vrstice) < 3:
         return []
-    return [f'{hms(o)} {n}' for o, n in vrstice]
+    out = []
+    for j, (o, n) in enumerate(vrstice):
+        do = vrstice[j + 1][0] if j + 1 < len(vrstice) else skupaj
+        dodatki = ''
+        if skupaj is not None and do is not None:
+            dodatki += f' ({hms(do - o)})'
+        prej = vrstice[j - 1][0] if j else -1.0
+        for rez, dolzina in izrezi or []:
+            if prej < rez <= o + 0.5 and j:
+                dodatki += f' · po pavzi {minute(dolzina)}'
+        out.append(f'{hms(o)} {n}{dodatki}')
+    return out
+
+
+def odigrano(pesmi: list[Pesem], izrezi: list[tuple[float, float]], t: float, najvec: int = 4) -> list[str]:
+    """Seznam že odigranih pesmi s trajanjem (in pavz) do trenutka t v videu; zadnjih [najvec]."""
+    vrstice: list[tuple[float, str]] = []
+    for j, p in enumerate(pesmi):
+        if j + 1 < len(pesmi) and pesmi[j + 1].odmik <= t:
+            vrstice.append((p.odmik, f'{p.naslov}  {hms(pesmi[j + 1].odmik - p.odmik)}'))
+    for rez, dolzina in izrezi:
+        if rez <= t:
+            vrstice.append((rez, f'— PAVZA {minute(dolzina)} —'))
+    vrstice.sort(key=lambda x: x[0])
+    return [v for _, v in vrstice[-najvec:]]
 
 
 def cisto(s: str) -> str:
@@ -208,8 +250,24 @@ def naredi_video(naslov: str, zasedba: str, kosi: list[Kos], pesmi: list[Pesem],
         od += k.sekund
     for j, p in enumerate(pesmi):
         do = pesmi[j + 1].odmik if j + 1 < len(pesmi) else skupaj + 1
-        napis(f'pesem{j:03d}.txt', p.naslov, PISAVA, 48, '0xffd166', 470, 30,
+        napis(f'pesem{j:03d}.txt', p.naslov, PISAVA, 44, '0xffd166', 430, 28,
               f":enable='between(t,{p.odmik:.3f},{do:.3f})'")
+    # Sproti seznam odigranih pesmi s trajanjem in pavzami (spremeni se ob vsaki novi pesmi in rezu).
+    izrezi = pavze(kosi)
+    meje = sorted({p.odmik for p in pesmi[1:]} | {r for r, _ in izrezi})
+    for j, od in enumerate(meje):
+        do = meje[j + 1] if j + 1 < len(meje) else skupaj + 1
+        vrstice = odigrano(pesmi, izrezi, od)
+        if not vrstice:
+            continue
+        tekst = '\n'.join(prilagodi(v, PISAVA, 24, SIRINA - levo - 40, 18)[0].split('\n')[0] for v in vrstice)
+        dodaj(f"drawtext=fontfile={PISAVA}:textfile='{besedilo(f'odigrano{j:03d}.txt', tekst)}':expansion=none"
+              f":fontsize=24:fontcolor=0xb0b4bc:line_spacing=8:x={levo}:y=560:enable='between(t,{od:.3f},{do:.3f})'")
+    # Ob rezu za nekaj sekund napis pavze desno zgoraj.
+    for j, (rez, dolzina) in enumerate(izrezi):
+        dodaj(f"drawtext=fontfile={PISAVA_KREPKO}:textfile='{besedilo(f'pavza{j:03d}.txt', f'PAVZA {minute(dolzina)}')}'"
+              f":expansion=none:fontsize=36:fontcolor=0xff9f43:x=w-tw-40:y=40"
+              f":enable='between(t,{rez:.3f},{rez + 10:.3f})'")
     filtri = mapa / 'filtri.txt'
     filtri.write_text(';\n'.join(f), encoding='utf-8')
 
@@ -300,7 +358,7 @@ def opis_videa(s: dict, kosi: list[Kos], pesmi: list[Pesem]) -> str:
     if s.get('ZasedbaIme'):
         vrstice.append(s['ZasedbaIme'])
     vrstice.append(f'Posneto {zacetek:%-d. %-m. %Y}, posnetek aplikacije Špadni besedila.')
-    pog = poglavja(pesmi)
+    pog = poglavja(pesmi, sum(k.sekund for k in kosi), pavze(kosi))
     if pog:
         vrstice += ['', 'Pesmi:', *pog]
     return '\n'.join(vrstice)
