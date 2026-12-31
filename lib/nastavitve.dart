@@ -223,6 +223,7 @@ class Nastavitve extends ChangeNotifier {
   static const _glasbaMono = 'glasba_mono';
   static const _glasbaIzenaci = 'glasba_izenaci';
   static const _glasbaCrossfade = 'glasba_crossfade';
+  static const _glasbaFade = 'glasba_fade';
   static const _glasbaPlayliste = 'glasba_playliste';
   static const _glasbaZadnja = 'glasba_zadnja';
   static const _glasbaGlasnost = 'glasba_glasnost';
@@ -417,6 +418,9 @@ class Nastavitve extends ChangeNotifier {
   /// Privzeti crossfade v sekundah.
   int glasbaCrossfade = 6;
 
+  /// Fade in ob predvajaj in fade out ob pavzi (ms); v ukazu izjema, npr. »GLASBA pavza 0s«.
+  int glasbaFade = 2000;
+
   /// Playliste (JSON), zadnja izbrana in običajna glasnost (0–1).
   String glasbaPlayliste = '[]';
   String glasbaZadnja = '';
@@ -428,6 +432,8 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviGlasbaIzenaci(bool v) => _nastavi(() => glasbaIzenaci = v, (p) => p.setBool(_glasbaIzenaci, v));
   Future<void> nastaviGlasbaCrossfade(int s) =>
       _nastavi(() => glasbaCrossfade = s.clamp(0, 20), (p) => p.setInt(_glasbaCrossfade, s));
+  Future<void> nastaviGlasbaFade(int ms) =>
+      _nastavi(() => glasbaFade = ms.clamp(0, 10000), (p) => p.setInt(_glasbaFade, ms));
   Future<void> nastaviGlasbaPlayliste(String json) =>
       _nastavi(() => glasbaPlayliste = json, (p) => p.setString(_glasbaPlayliste, json));
   Future<void> nastaviGlasbaZadnjo(String id) =>
@@ -579,6 +585,7 @@ class Nastavitve extends ChangeNotifier {
     glasbaMono = p.getBool(_glasbaMono) ?? d.glasbaMono;
     glasbaIzenaci = p.getBool(_glasbaIzenaci) ?? d.glasbaIzenaci;
     glasbaCrossfade = (p.getInt(_glasbaCrossfade) ?? d.glasbaCrossfade).clamp(0, 20);
+    glasbaFade = (p.getInt(_glasbaFade) ?? d.glasbaFade).clamp(0, 10000);
     glasbaPlayliste = p.getString(_glasbaPlayliste) ?? d.glasbaPlayliste;
     glasbaZadnja = p.getString(_glasbaZadnja) ?? d.glasbaZadnja;
     glasbaGlasnost = (p.getDouble(_glasbaGlasnost) ?? d.glasbaGlasnost).clamp(0.0, 1.0);

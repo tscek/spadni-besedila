@@ -76,7 +76,9 @@ Future<void> _pocakaj([int ms = 20]) => Future<void>.delayed(Duration(millisecon
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    Nastavitve.aplikacija = Nastavitve()..glasbaTu = true;
+    Nastavitve.aplikacija = Nastavitve()
+      ..glasbaTu = true
+      ..glasbaFade = 0;
   });
 
   test('razčlenitev ukazov GLASBA in opis v makru', () {
@@ -89,6 +91,37 @@ void main() {
     final u = razcleniUkaz('GLASBA naslednja')!;
     expect(u.xr, 'GLASBA naslednja');
     expect(u.opis(), 'Glasba · naslednja');
+  });
+
+  test('fade: predvajaj postopno gor, pavza postopno dol, »0s« takoj; predvajaj med fade outom', () async {
+    Nastavitve.aplikacija.glasbaFade = 300;
+    expect(Glasba.razcleni('GLASBA pavza 0s; GLASBA predvajaj 1,5s'), [
+      {'akcija': 'pavza', 'ms': 0},
+      {'akcija': 'predvajaj', 'ms': 1500},
+    ]);
+    final (g, d) = await _glasba();
+    addTearDown(g.dispose);
+    g.predvajaj();
+    await _pocakaj(30);
+    expect(g.igra, isTrue);
+    expect(d[0].g, lessThan(0.5));
+    await _pocakaj(400);
+    expect(d[0].g, closeTo(g.glasnost, 0.01));
+
+    g.pavza();
+    await _pocakaj(150);
+    expect(d[0].igra, isTrue);
+    expect(d[0].g, lessThan(g.glasnost));
+    // Predvajaj med fade outom: nazaj gor, brez pavze.
+    g.preklopi();
+    await _pocakaj(450);
+    expect(d[0].igra, isTrue);
+    expect(d[0].g, closeTo(g.glasnost, 0.01));
+
+    g.izvediZapis('GLASBA pavza 0s');
+    await _pocakaj();
+    expect(d[0].igra, isFalse);
+    expect(g.igra, isFalse);
   });
 
   test('ponavljanje: po koncu naslednja, po zadnji spet od začetka', () async {

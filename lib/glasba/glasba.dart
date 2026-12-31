@@ -193,9 +193,51 @@ class Glasba extends ChangeNotifier {
 
   void _glasnostDeckov() {
     for (var i = 0; i < 2; i++) {
-      _deck[i]?.glasnost(glasnost * _faktor[i]);
+      _deck[i]?.glasnost(glasnost * _faktor[i] * _fade);
     }
   }
+
+  /// Fade in ob predvajaj, fade out ob pavzi (0–1, ne spremeni nastavljene glasnosti).
+  double _fade = 1;
+  Timer? _fadeT;
+
+  /// Postopno na [cilj] v [ms]; vrne, ko je končano (ali prekinjeno z novim fadom).
+  Future<void> _fadeNa(double cilj, int ms) {
+    _prekiniFade();
+    final zacetek = _fade;
+    final korakov = ms ~/ 50;
+    if (korakov <= 1 || zacetek == cilj) {
+      _fade = cilj;
+      _glasnostDeckov();
+      return Future.value();
+    }
+    final konec = _fadeKonec = Completer<void>();
+    var k = 0;
+    _fadeT = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      k++;
+      _fade = zacetek + (cilj - zacetek) * (k / korakov).clamp(0.0, 1.0);
+      _glasnostDeckov();
+      if (k >= korakov) {
+        t.cancel();
+        if (!konec.isCompleted) konec.complete();
+      }
+    });
+    return konec.future;
+  }
+
+  Completer<void>? _fadeKonec;
+
+  /// Ustavi tekoči fade; kdor nanj čaka (pavza), dobi _Prekinjeno.
+  void _prekiniFade() {
+    _fadeT?.cancel();
+    final k = _fadeKonec;
+    _fadeKonec = null;
+    if (k != null && !k.isCompleted) k.completeError(const _Prekinjeno());
+  }
+
+  bool get _fadeTece => _fadeT?.isActive == true;
+
+  int _fadeMs(Map<String, dynamic>? u) => (u?['ms'] as num?)?.toInt() ?? Nastavitve.aplikacija.glasbaFade;
 
   int get _crossfadeMs {
     final p = _pl;
@@ -313,7 +355,7 @@ class Glasba extends ChangeNotifier {
     napaka = null;
     _zadnjaNapaka = null;
     final trajanje = await d.odpri(pot);
-    await d.glasnost(glasnost * _faktor[novo]);
+    await d.glasnost(glasnost * _faktor[novo] * _fade);
     await d.predvajaj();
     // Če se čas pesmi ne premakne, zvok ne gre nikamor (izhod, datoteka): pokaži, namesto da je tiho.
     _straza?.cancel();
@@ -366,8 +408,19 @@ class Glasba extends ChangeNotifier {
     _zacni(pot, xf).ignore();
   }
 
-  Future<void> _predvajajTu({bool rocno = false}) async {
+  Future<void> _predvajajTu({bool rocno = false, int fade = 0}) async {
     if (playlista == null || _vse.isEmpty) await _naloziPlaylisto();
+    final zeIgra = igra && !_fadeTece;
+    if (fade > 0 && !zeIgra) {
+      // Iz tišine (ali med fade outom) postopno gor.
+      if (!igra) _fade = 0;
+      _glasnostDeckov();
+      _fadeNa(1, fade).catchError((Object _) {}).ignore();
+    } else if (_fadeTece || _fade < 1) {
+      _prekiniFade();
+      _fade = 1;
+      _glasnostDeckov();
+    }
     if (rocno && glasnost < 0.02) {
       _rampaGlasnosti(Nastavitve.aplikacija.glasbaGlasnost, 2000);
     }
@@ -381,7 +434,15 @@ class Glasba extends ChangeNotifier {
     }
   }
 
-  Future<void> _pavzaTu() async {
+  Future<void> _pavzaTu({int fade = 0}) async {
+    if (fade > 0 && igra) {
+      try {
+        await _fadeNa(0, fade);
+      } on _Prekinjeno {
+        return; // medtem je kdo pritisnil predvajaj
+      }
+    }
+    _prekiniFade();
     _xf?.cancel();
     if (_prehajam) {
       // Med crossfadom ustavi staro pesem takoj.
@@ -392,6 +453,8 @@ class Glasba extends ChangeNotifier {
     }
     await _deck[_a]?.pavza();
     igra = false;
+    // Naslednji predvajaj (brez fada) mora biti spet polno glasen.
+    _fade = 1;
     _objavi();
   }
 
@@ -481,7 +544,7 @@ class Glasba extends ChangeNotifier {
   // ---------- Ukazi (s katerekoli naprave) ----------
 
   /// Gumb ▶/❚❚: ročni vklop vrne utišano glasbo na običajno glasnost.
-  void preklopi() => _ukaz({'akcija': tu ? (igra ? 'pavza' : 'predvajaj') : 'preklopi', 'rocno': true});
+  void preklopi() => _ukaz({'akcija': 'preklopi', 'rocno': true});
   void predvajaj() => _ukaz({'akcija': 'predvajaj', 'rocno': true});
   void pavza() => _ukaz({'akcija': 'pavza'});
   void naslednjaPesem() => _ukaz({'akcija': 'naslednja'});
@@ -517,11 +580,11 @@ class Glasba extends ChangeNotifier {
       final a = b.first.toLowerCase();
       switch (a) {
         case 'predvajaj' || 'play':
-          out.add({'akcija': 'predvajaj'});
+          out.add({'akcija': 'predvajaj', ...?_cas(b)});
         case 'pavza' || 'pause':
-          out.add({'akcija': 'pavza'});
+          out.add({'akcija': 'pavza', ...?_cas(b)});
         case 'preklopi' || 'toggle':
-          out.add({'akcija': 'preklopi'});
+          out.add({'akcija': 'preklopi', ...?_cas(b)});
         case 'naslednja' || 'next':
           out.add({'akcija': 'naslednja'});
         case 'prejsnja' || 'prejšnja' || 'prev':
@@ -554,6 +617,15 @@ class Glasba extends ChangeNotifier {
     return out;
   }
 
+  /// Čas fada v ukazu (»pavza 0s«, »predvajaj 3s«).
+  static Map<String, dynamic>? _cas(List<String> b) {
+    for (final x in b.skip(1)) {
+      final c = RegExp(r'^(\d+(?:[.,]\d+)?)s$').firstMatch(x.toLowerCase());
+      if (c != null) return {'ms': (double.parse(c[1]!.replaceAll(',', '.')) * 1000).round()};
+    }
+    return null;
+  }
+
   void _ukaz(Map<String, dynamic> u) {
     if (tu) {
       _izvedi(u).ignore();
@@ -568,11 +640,12 @@ class Glasba extends ChangeNotifier {
     final rocno = u['rocno'] == true;
     switch (u['akcija']) {
       case 'predvajaj':
-        await _predvajajTu(rocno: rocno);
+        await _predvajajTu(rocno: rocno, fade: _fadeMs(u));
       case 'pavza':
-        await _pavzaTu();
+        await _pavzaTu(fade: _fadeMs(u));
       case 'preklopi':
-        igra ? await _pavzaTu() : await _predvajajTu(rocno: rocno);
+        // Med fade outom preklop pomeni nazaj gor.
+        igra && !_fadeTece ? await _pavzaTu(fade: _fadeMs(u)) : await _predvajajTu(rocno: rocno, fade: _fadeMs(u));
       case 'naslednja':
         await _naslednjaTu();
       case 'prejsnja':
@@ -700,6 +773,7 @@ class Glasba extends ChangeNotifier {
   @override
   void dispose() {
     _xf?.cancel();
+    _fadeT?.cancel();
     _straza?.cancel();
     _rampa?.cancel();
     _porocaj?.cancel();
@@ -711,4 +785,8 @@ class Glasba extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+class _Prekinjeno implements Exception {
+  const _Prekinjeno();
 }

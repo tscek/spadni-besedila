@@ -118,13 +118,32 @@ class _GlasbaNastavitveZaslonState extends State<GlasbaNastavitveZaslon> {
               ),
               SwitchListTile(
                 title: const Text('Izenačena glasnost'),
-                subtitle: const Text('Tihe in glasne pesmi zvenijo enako glasno'),
+                subtitle: const Text(
+                  'Po oznakah ReplayGain v datotekah: dodaš jih enkrat za vso mapo, npr. v programu '
+                  'foobar2000 (ReplayGain → Scan per-file track gain) ali MP3Tag',
+                ),
                 value: n.glasbaIzenaci,
                 onChanged: n.nastaviGlasbaIzenaci,
               ),
               ListTile(
+                title: const Text('Fade ob predvajaj in pavza'),
+                subtitle: const Text('Glasba se postopno začne in utihne; v makru izjema, npr. »GLASBA pavza 0s«'),
+                trailing: DropdownButton<int>(
+                  key: const ValueKey('glasba-fade'),
+                  value: n.glasbaFade,
+                  items: [
+                    for (final ms in {0, 500, 1000, 2000, 3000, 5000, n.glasbaFade})
+                      DropdownMenuItem(
+                        value: ms,
+                        child: Text(ms == 0 ? 'Brez' : '${ms / 1000} s'.replaceAll('.0 ', ' ')),
+                      ),
+                  ],
+                  onChanged: (v) => n.nastaviGlasbaFade(v ?? 2000),
+                ),
+              ),
+              ListTile(
                 title: const Text('Crossfade (privzeto)'),
-                subtitle: const Text('Naslednja pesem se začne pred koncem prejšnje; tišino na koncu preskoči'),
+                subtitle: const Text('Naslednja pesem se začne pred koncem prejšnje'),
                 trailing: DropdownButton<int>(
                   value: n.glasbaCrossfade,
                   items: [

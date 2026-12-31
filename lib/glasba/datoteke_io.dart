@@ -115,17 +115,13 @@ class PredvajalnikGlasbeMediaKit implements PredvajalnikGlasbe {
     // Lokalne datoteke ne rabijo medpomnilnika na disku (sicer »Failed to create file cache«).
     final np = p.platform;
     if (np is mk.NativePlayer) await np.setProperty('cache-on-disk', 'no').catchError((_) {});
-    if (_brezFiltrov) return;
-    final filtri = [
-      if (mono) 'lavfi=[pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1]',
-      if (izenaci) 'lavfi=[dynaudnorm=f=100:g=11:p=0.9:m=8]',
-      'lavfi=[silencedetect=n=-45dB:d=1]',
-    ];
-    final platforma = p.platform;
-    if (platforma is mk.NativePlayer) {
-      await platforma.setProperty('af', filtri.join(','));
-      // Pesmi z oznako ReplayGain se izenačijo že po oznaki.
-      if (izenaci) await platforma.setProperty('replaygain', 'track');
+    // Knjižnica mpv v media_kit nima filtrov FFmpeg (pan, dynaudnorm, silencedetect: preverjeno v DLL za
+    // Windows 31. 12. 2026), zato brez »af«: mono naredi mpv sam (audio-channels), glasnost izenači po
+    // oznakah ReplayGain v datotekah.
+    if (np is mk.NativePlayer) {
+      await np.setProperty('af', '').catchError((_) {});
+      await np.setProperty('audio-channels', mono ? 'mono' : 'auto-safe').catchError((_) {});
+      await np.setProperty('replaygain', izenaci ? 'track' : 'no').catchError((_) {});
     }
   }
 
