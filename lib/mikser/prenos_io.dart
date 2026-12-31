@@ -34,17 +34,24 @@ class _PrenosUdp implements PrenosOsc {
       final so = Platform.isWindows || Platform.isMacOS || Platform.isIOS ? 0x1002 : 8;
       v.setRawOption(RawSocketOption.fromInt(RawSocketOption.levelSocket, so, 1 << 20));
     } catch (_) {}
-    v.listen((d) {
-      if (d == RawSocketEvent.write) {
-        _pisi();
-        return;
-      }
-      if (d != RawSocketEvent.read) return;
-      Datagram? g;
-      while ((g = v.receive()) != null) {
-        _prejeto.add(g!.data);
-      }
-    });
+    v.listen(
+      (d) {
+        if (d == RawSocketEvent.write) {
+          _pisi();
+          return;
+        }
+        if (d != RawSocketEvent.read) return;
+        Datagram? g;
+        while ((g = v.receive()) != null) {
+          _prejeto.add(g!.data);
+        }
+      },
+      onError: (Object _) {},
+      onDone: () {
+        // Vtičnico je zaprl sistem (npr. izpad omrežja): mikser jo ob naslednjem utripu odpre znova.
+        if (_vticnica == v) _vticnica = null;
+      },
+    );
   }
 
   @override

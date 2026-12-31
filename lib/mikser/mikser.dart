@@ -281,9 +281,10 @@ class Mikser extends ChangeNotifier {
     }
     _prenos = p;
     _ip = ip;
+    _zadnjiPoskus = DateTime.now();
     napaka = null;
     _narocnina = p.prejeto.listen(_prejmi);
-    _utrip = Timer.periodic(const Duration(seconds: 4), (_) => _utripni());
+    _utrip = Timer.periodic(utripPo, (_) => _utripni());
     _utripni();
     // Branje vseh vrednosti se začne, ko mešalka prvič odgovori (_prejmi).
     _objaviVse();
@@ -319,13 +320,38 @@ class Mikser extends ChangeNotifier {
 
   void _poslji(Osc o) => _prenos?.poslji(o.vBajte());
 
+  /// Kako pogosto se ob izpadu mize vtičnica odpre znova.
+  static Duration ponovnoPo = const Duration(seconds: 8);
+
+  /// Utrip (/xremote, /xinfo) in tišina, po kateri miza velja za nepovezano (v testih krajša).
+  static Duration utripPo = const Duration(seconds: 4);
+  static Duration tisinaPo = const Duration(seconds: 10);
+
   /// /xremote: mešalka 10 s pošilja vse spremembe (tudi iz Mixing Stationa); /xinfo preveri, ali odgovarja.
+  DateTime? _zadnjiPoskus;
+
   void _utripni() {
+    // Miza ne odgovarja: vtičnico odpri znova (na Windows po izpadu omrežja stara ne sprejema več ničesar).
+    final p = _prenos;
+    final ip = _ip;
+    final zdaj = DateTime.now();
+    if (!povezan && p != null && ip != null && zdaj.difference(_zadnjiPoskus ?? DateTime(0)) > ponovnoPo) {
+      _zadnjiPoskus = zdaj;
+      p
+          .odpri(ip, vrata)
+          .then((_) {
+            if (_prenos == p) {
+              _poslji(const Osc('/xremote'));
+              _poslji(const Osc('/xinfo'));
+            }
+          })
+          .catchError((Object _) {});
+    }
     _poslji(const Osc('/xremote'));
     _narociMeritve();
     _poslji(const Osc('/xinfo'));
     final z = _zadnjic;
-    if (povezan && (z == null || DateTime.now().difference(z) > const Duration(seconds: 10))) {
+    if (povezan && (z == null || DateTime.now().difference(z) > tisinaPo)) {
       povezan = false;
       _objaviVse();
       notifyListeners();

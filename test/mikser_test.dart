@@ -37,6 +37,10 @@ class SimXr implements PrenosOsc {
 
   /// Toliko prvih vprašanj ostane brez odgovora (izgubljeni paketi).
   int izgubi = 0;
+
+  /// Miza ali omrežje je izpadlo: nič ne pride do aplikacije, dokler se vtičnica ne odpre znova.
+  bool mrtva = false;
+  int odprta = 0;
   final _iz = StreamController<Uint8List>.broadcast();
   String? ip;
 
@@ -44,10 +48,14 @@ class SimXr implements PrenosOsc {
   Stream<Uint8List> get prejeto => _iz.stream;
 
   @override
-  Future<void> odpri(String ip, int vrata) async => this.ip = ip;
+  Future<void> odpri(String ip, int vrata) async {
+    this.ip = ip;
+    odprta++;
+  }
 
   @override
   void poslji(Uint8List bajti) {
+    if (mrtva) return;
     for (final o in Osc.izBajtov(bajti)) {
       if (o.naslov == '/xremote') continue;
       if (o.naslov == '/xinfo') {
@@ -478,6 +486,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(Nastavitve.aplikacija.mikserPogledi.any((p) => p.id == nov.id), isFalse);
     await tester.runAsync(m.odklopi);
+  });
+
+  test('izpad mize: po tišini se vtičnica odpre znova in povezava se vrne', () async {
+    Mikser.utripPo = const Duration(milliseconds: 40);
+    Mikser.tisinaPo = const Duration(milliseconds: 120);
+    Mikser.ponovnoPo = const Duration(milliseconds: 100);
+    addTearDown(() {
+      Mikser.utripPo = const Duration(seconds: 4);
+      Mikser.tisinaPo = const Duration(seconds: 10);
+      Mikser.ponovnoPo = const Duration(seconds: 8);
+    });
+    final (m, sim) = await _povezan();
+    addTearDown(m.odklopi);
+    expect(m.povezan, isTrue);
+    final prej = sim.odprta;
+    sim.mrtva = true;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(m.povezan, isFalse);
+    expect(sim.odprta, greaterThan(prej));
+    sim.mrtva = false;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(m.povezan, isTrue);
   });
 
   test('DCA mize in pošiljanje na efekt', () async {
