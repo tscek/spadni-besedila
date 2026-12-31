@@ -340,15 +340,17 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                   'Kaj je zgoraj, kaj v vrstici spodaj, kaj v skupini ⌄ (skrajno desno zgoraj) in kaj skrito',
                 ),
               ),
+              // Špil je vedno skrajno desno (za ⌄ pri pesmi in za ⋮ na seznamu).
               for (final o in Orodje.values)
-                ListTile(
-                  title: Text(o.opis),
-                  trailing: DropdownButton<Mesto>(
-                    value: n.mesto(o),
-                    onChanged: (m) => m == null ? null : n.nastaviOrodje(o, m),
-                    items: [for (final m in Mesto.values) DropdownMenuItem(value: m, child: Text(m.ime))],
+                if (o != Orodje.spil)
+                  ListTile(
+                    title: Text(o.opis),
+                    trailing: DropdownButton<Mesto>(
+                      value: n.mesto(o),
+                      onChanged: (m) => m == null ? null : n.nastaviOrodje(o, m),
+                      items: [for (final m in Mesto.values) DropdownMenuItem(value: m, child: Text(m.ime))],
+                    ),
                   ),
-                ),
             ],
           ),
           _p(

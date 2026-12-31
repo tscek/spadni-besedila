@@ -7,7 +7,7 @@ import 'idca.dart';
 import 'osc.dart';
 import 'prenos.dart';
 
-enum VrstaTraku { kanal, vhod, fx, aux, lr, fxSend }
+enum VrstaTraku { kanal, vhod, fx, aux, lr, fxSend, dca }
 
 /// Trak na mešalki XR18: kanal 1–16, AUX vhod, FX povratek, AUX (bus, npr. in-ear) ali glavni izhod (LR).
 class Trak {
@@ -22,13 +22,16 @@ class Trak {
   /// Trak, ki gre v glavni mix in na AUX-e (kanal, AUX vhod, FX povratek).
   bool get jeVir => vrsta == VrstaTraku.kanal || vrsta == VrstaTraku.vhod || vrsta == VrstaTraku.fx;
 
-  String get fejder => '$osnova/mix/fader';
+  // DCA mize (/dca/1 …) ima fejder in mute neposredno, brez »mix«.
+  String get fejder => vrsta == VrstaTraku.dca ? '$osnova/fader' : '$osnova/mix/fader';
 
   /// 1 = vklopljen, 0 = mute.
-  String get vklop => '$osnova/mix/on';
+  String get vklop => vrsta == VrstaTraku.dca ? '$osnova/on' : '$osnova/mix/on';
 
   /// »Mix on«: ali gre trak v glavni mix (ozvočenje).
   String get lr => '$osnova/mix/lr';
+
+  /// Pošiljanje na AUX 1–6 ali na efekt (7–10 = FX 1–4).
   String posiljanje(int aux) => '$osnova/mix/${aux.toString().padLeft(2, '0')}/level';
   String get naslovImena => '$osnova/config/name';
   String get naslovBarve => '$osnova/config/color';
@@ -47,6 +50,7 @@ class Trak {
     for (var i = 1; i <= 4; i++) Trak('fx$i', '/rtn/$i', 'FX $i', VrstaTraku.fx, i),
     for (var i = 1; i <= 6; i++) Trak('bus$i', '/bus/$i', 'AUX $i', VrstaTraku.aux, i),
     for (var i = 1; i <= 4; i++) Trak('fxs$i', '/fxsend/$i', 'FX $i send', VrstaTraku.fxSend, i),
+    for (var i = 1; i <= 4; i++) Trak('dca$i', '/dca/$i', 'DCA $i', VrstaTraku.dca, i),
     const Trak('lr', '/lr', 'LR', VrstaTraku.lr),
   ];
 
@@ -699,13 +703,37 @@ class Mikser extends ChangeNotifier {
             out.add(za != null ? KorakXr.za(g, za, cas: cas, gain: true) : KorakXr.nastavi(g, gainIzDb(db!), cas: cas));
           }
         case 'send' when b.length >= 4:
-          final aux = int.tryParse(b[2].toLowerCase().replaceAll('aux', ''));
+          // »aux1«–»aux6« ali »fx1«–»fx4« (pošiljanje na efekt = 7–10).
+          final cilj = b[2].toLowerCase();
+          final fx = cilj.startsWith('fx') ? int.tryParse(cilj.substring(2)) : null;
+          final aux = fx != null ? (fx >= 1 && fx <= 4 ? fx + 6 : null) : int.tryParse(cilj.replaceAll('aux', ''));
           final za = _za(b[3]);
           final db = _db(b[3]);
-          if (aux == null || aux < 1 || aux > 6 || (za == null && db == null)) continue;
+          if (aux == null || aux < 1 || aux > 10 || (fx == null && aux > 6) || (za == null && db == null)) continue;
           for (final t in _trakovi(b[1]).where((t) => t.jeVir)) {
             final n = t.posiljanje(aux);
             out.add(za != null ? KorakXr.za(n, za, cas: cas) : KorakXr.nastavi(n, fejderIzDb(db!), cas: cas));
+          }
+        case 'dca':
+          // DCA mize: »XR dca 1 -10«, »XR dca 1,2 +=3«, »XR dca 1 mute on«.
+          final dca = [for (final d in b[1].split(',')) ?Trak.zId('dca${d.trim()}')];
+          if (b[2].toLowerCase() == 'mute' && b.length >= 4) {
+            for (final t in dca) {
+              out.add(
+                vklop == 'preklopi' || vklop == 'toggle'
+                    ? KorakXr.preklopi(t.vklop)
+                    : KorakXr.nastavi(t.vklop, vklop == 'on' ? 0 : 1),
+              );
+            }
+            continue;
+          }
+          final za = _za(b[2]);
+          final db = _db(b[2]);
+          if (za == null && db == null) continue;
+          for (final t in dca) {
+            out.add(
+              za != null ? KorakXr.za(t.fejder, za, cas: cas) : KorakXr.nastavi(t.fejder, fejderIzDb(db!), cas: cas),
+            );
           }
         case 'idca':
           final za = _za(b[2]);

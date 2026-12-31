@@ -137,22 +137,7 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
     Mikser.aplikacija.objavi();
   }
 
-  Future<void> _urediPogled(PogledMikserja? p) async {
-    final nov = await Navigator.push<PogledMikserja>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => UrediPogledMikserja(
-          zacetni: p ?? PogledMikserja(id: 'p${DateTime.now().millisecondsSinceEpoch}', ime: 'Nov zavihek'),
-        ),
-      ),
-    );
-    if (nov == null) return;
-    final n = Nastavitve.aplikacija;
-    final obstaja = n.mikserPogledi.any((x) => x.id == nov.id);
-    await n.nastaviMikserPoglede(
-      obstaja ? [for (final x in n.mikserPogledi) x.id == nov.id ? nov : x] : [...n.mikserPogledi, nov],
-    );
-  }
+  Future<void> _urediPogled(PogledMikserja? p) => urediPogledMikserja(context, p);
 
   /// Intercom je osebna nastavitev člana (velja na vseh njegovih napravah).
   Future<void> _intercom(String z) async {
@@ -406,6 +391,33 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
 }
 
 /// Urejanje zavihka: ime, mix (LR ali AUX) in trakovi v vrstnem redu (vlečenje), dodajanje z dotikom.
+/// Uredi zavihek mešalke ([p] null = nov zavihek) in ga shrani; vrne id shranjenega (null = preklicano ali izbrisano).
+Future<String?> urediPogledMikserja(BuildContext context, PogledMikserja? p) async {
+  final r = await Navigator.push<(PogledMikserja, bool)>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => UrediPogledMikserja(
+        zacetni: p ?? PogledMikserja(id: 'p${DateTime.now().millisecondsSinceEpoch}', ime: 'Nov zavihek'),
+      ),
+    ),
+  );
+  if (r == null) return null;
+  final (nov, izbrisi) = r;
+  final n = Nastavitve.aplikacija;
+  if (izbrisi) {
+    await n.nastaviMikserPoglede([
+      for (final x in n.mikserPogledi)
+        if (x.id != nov.id) x,
+    ]);
+    return null;
+  }
+  final obstaja = n.mikserPogledi.any((x) => x.id == nov.id);
+  await n.nastaviMikserPoglede(
+    obstaja ? [for (final x in n.mikserPogledi) x.id == nov.id ? nov : x] : [...n.mikserPogledi, nov],
+  );
+  return nov.id;
+}
+
 class UrediPogledMikserja extends StatefulWidget {
   const UrediPogledMikserja({super.key, required this.zacetni});
 
@@ -443,6 +455,7 @@ class _UrediPogledMikserjaState extends State<UrediPogledMikserja> {
     final ime = m.ime(t);
     return switch (t.vrsta) {
       VrstaTraku.aux || VrstaTraku.lr || VrstaTraku.fxSend => '$ime (master)',
+      VrstaTraku.dca => '$ime (DCA mize)',
       _ => ime,
     };
   }
@@ -458,12 +471,19 @@ class _UrediPogledMikserjaState extends State<UrediPogledMikserja> {
       appBar: AppBar(
         title: const Text('Zavihek mešalke'),
         actions: [
+          if (!widget.zacetni.privzet && Nastavitve.aplikacija.mikserPogledi.any((x) => x.id == widget.zacetni.id))
+            IconButton(
+              key: const ValueKey('pogled-izbrisi'),
+              tooltip: 'Izbriši zavihek',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => Navigator.pop(context, (widget.zacetni, true)),
+            ),
           TextButton(
             key: const ValueKey('pogled-shrani'),
-            onPressed: () => Navigator.pop(
-              context,
+            onPressed: () => Navigator.pop(context, (
               widget.zacetni.kopija(ime: _ime.text.trim(), aux: _aux, trakovi: List.of(_trakovi)),
-            ),
+              false,
+            )),
             child: const Text('Shrani'),
           ),
         ],

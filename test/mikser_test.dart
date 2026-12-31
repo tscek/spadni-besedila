@@ -448,6 +448,55 @@ void main() {
     expect(dbIzGaina(sim.stanje['/headamp/01/gain'] as double), closeTo(25, 0.01));
   });
 
+  testWidgets('okno mešalke: + doda zavihek, dolg pritisk ga uredi', (tester) async {
+    late Mikser m;
+    await tester.runAsync(() async => (m, _) = await _povezan());
+    final prej = Mikser.aplikacija;
+    Mikser.aplikacija = m;
+    addTearDown(() => Mikser.aplikacija = prej);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: SizedBox(height: 420, child: MikserOkno())),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('mikser-nov-pogled')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mikser-nov-pogled')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pogled-shrani')));
+    await tester.pumpAndSettle();
+    final nov = Nastavitve.aplikacija.mikserPogledi.last;
+    expect(nov.ime, 'Nov zavihek');
+    expect(MikserPrikaz.pogled.value, nov.id);
+    expect(find.byKey(ValueKey('mikser-pogled-${nov.id}')), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(ValueKey('mikser-pogled-${nov.id}')));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(ValueKey('mikser-pogled-${nov.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pogled-izbrisi')));
+    await tester.pumpAndSettle();
+    expect(Nastavitve.aplikacija.mikserPogledi.any((p) => p.id == nov.id), isFalse);
+    await tester.runAsync(m.odklopi);
+  });
+
+  test('DCA mize in pošiljanje na efekt', () async {
+    final (m, sim) = await _povezan();
+    addTearDown(m.odklopi);
+    expect(m.razcleniXr('XR dca 1,2 -10').map((k) => k.naslov), ['/dca/1/fader', '/dca/2/fader']);
+    expect(m.razcleniXr('XR send 11 fx1 -inf').single.naslov, '/ch/11/mix/07/level');
+    expect(m.razcleniXr('XR send 11 fx4 -=10').single.naslov, '/ch/11/mix/10/level');
+    expect(m.razcleniXr('XR send 11 fx5 -10'), isEmpty);
+    expect(m.razcleniXr('XR send 11 aux7 -10'), isEmpty);
+    m.izvediZapis('XR dca 1 -10 0s; XR dca 2 mute on; XR send 3 fx2 -inf 0s');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(dbIzFejderja(sim.stanje['/dca/1/fader'] as double), closeTo(-10, 0.2));
+    expect(sim.stanje['/dca/2/on'], 0);
+    expect(sim.stanje['/ch/03/mix/08/level'], 0.0);
+    // Sestavljalnik: zapis se prebere in sestavi nazaj.
+    expect(zetonTraku(Trak.zId('dca3')!), 'dca3');
+  });
+
   test('seznam kanalov s presledki za vejico', () {
     final m = Mikser();
     expect(m.razcleniXr('XR mix 1, 2, 4 off').map((k) => k.naslov), [

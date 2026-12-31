@@ -18,7 +18,6 @@ import 'glasba_vrstica.dart';
 import 'midi_zaslon.dart';
 import 'mikser_okno.dart';
 import 'snemanje_zaslon.dart';
-import 'spil_zaslon.dart' show SpilGumb;
 
 /// Majhna ikona Bluetooth: modra, ko je povezana vsaj ena naprava Bluetooth MIDI. Dotik odpre nastavitve MIDI.
 class BluetoothIkona extends StatelessWidget {
@@ -485,7 +484,6 @@ class OrodjaSeznama extends StatelessWidget {
         if (NadzornaGumb.smiseln) NadzornaGumb(spil: spil, baza: baza),
         for (final o in Nastavitve.aplikacija.orodjaNa(Mesto.zgoraj))
           ...switch (o) {
-            Orodje.spil => [SpilGumb(spil: spil, baza: baza, prijava: prijava)],
             Orodje.bluetooth => [BluetoothIkona(baza: baza)],
             Orodje.midi => [const MidiLucki()],
             Orodje.runda => [RundaGumb(baza: baza)],
@@ -496,10 +494,7 @@ class OrodjaSeznama extends StatelessWidget {
             _ => const <Widget>[],
           },
       ];
-      // Špil je na seznamu vedno (tudi, če je pri pesmi v skupini »Več«).
-      if (!Nastavitve.aplikacija.orodjaNa(Mesto.zgoraj).contains(Orodje.spil)) {
-        gumbi.add(SpilGumb(spil: spil, baza: baza, prijava: prijava));
-      }
+      // Špil ni tu: na seznamu je vedno skrajno desno, za menijem ⋮.
       final sirina = MediaQuery.sizeOf(context).width;
       return ConstrainedBox(
         constraints: BoxConstraints(maxWidth: (sirina - 220).clamp(96.0, double.infinity)),

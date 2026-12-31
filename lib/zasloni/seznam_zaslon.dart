@@ -458,6 +458,8 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
               const PopupMenuItem(value: 'stanje', child: Text('Stanje naprave')),
             ],
           ),
+          // Špil je vedno skrajno desno, za menijem.
+          SpilGumb(spil: widget.spil, baza: baza, prijava: widget.prijava),
         ],
         bottom: !_vMapi
             ? null

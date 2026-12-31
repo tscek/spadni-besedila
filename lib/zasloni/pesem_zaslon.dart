@@ -966,9 +966,8 @@ class _PesemZaslonState extends State<PesemZaslon> {
     final p = _pesem;
     final besedilo = _prikaziBesedilo && _besedila.isNotEmpty;
     return switch (o) {
-      Orodje.spil => [
-        if (widget.spil case final spil?) SpilGumb(spil: spil, baza: widget.baza, prijava: widget.prijava),
-      ],
+      // Špil je vedno skrajno desno, za skupino ⌄ (ne glede na nastavitev mesta).
+      Orodje.spil => const [],
       Orodje.bluetooth => [BluetoothIkona(baza: widget.baza)],
       Orodje.midi => [const MidiLucki()],
       Orodje.runda => [RundaGumb(baza: widget.baza)],
@@ -1106,20 +1105,21 @@ class _PesemZaslonState extends State<PesemZaslon> {
               shrinkWrap: true,
               children: [
                 for (final o in Orodje.values)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(o.kratko),
-                    trailing: DropdownButton<Mesto>(
-                      key: ValueKey('mesto-${o.name}'),
-                      value: n.mesto(o),
-                      onChanged: (m) async {
-                        if (m == null) return;
-                        await n.nastaviOrodje(o, m);
-                        osvezi(() {});
-                      },
-                      items: [for (final m in Mesto.values) DropdownMenuItem(value: m, child: Text(m.ime))],
+                  if (o != Orodje.spil)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(o.kratko),
+                      trailing: DropdownButton<Mesto>(
+                        key: ValueKey('mesto-${o.name}'),
+                        value: n.mesto(o),
+                        onChanged: (m) async {
+                          if (m == null) return;
+                          await n.nastaviOrodje(o, m);
+                          osvezi(() {});
+                        },
+                        items: [for (final m in Mesto.values) DropdownMenuItem(value: m, child: Text(m.ime))],
+                      ),
                     ),
-                  ),
               ],
             ),
           ),
@@ -1525,6 +1525,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
           icon: const Icon(Icons.expand_circle_down_outlined),
           onPressed: _odpriSkupino,
         ),
+        if (widget.spil case final spil?) SpilGumb(spil: spil, baza: widget.baza, prijava: widget.prijava),
       ],
       bottom: _zgornjaVrstica(context),
     );

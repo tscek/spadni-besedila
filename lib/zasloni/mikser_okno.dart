@@ -6,6 +6,7 @@ import '../mikser/osc.dart';
 import '../mikser/pogled.dart';
 import '../nastavitve.dart';
 import 'fx_panel.dart';
+import 'mikser_nastavitve.dart' show urediPogledMikserja;
 
 /// Ali je okno mešalke odprto (gumb v orodni vrstici).
 abstract final class MikserPrikaz {
@@ -48,6 +49,11 @@ class MikserGumb extends StatelessWidget {
 /// Okno mešalke: zavihki (LR, AUX, svoji) s trakovi v izbranem vrstnem redu; vrstica se pomika levo-desno.
 class MikserOkno extends StatelessWidget {
   const MikserOkno({super.key});
+
+  static Future<void> _uredi(BuildContext context, PogledMikserja? p) async {
+    final id = await urediPogledMikserja(context, p);
+    if (id != null) MikserPrikaz.pogled.value = id;
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -97,26 +103,35 @@ class MikserOkno extends StatelessWidget {
                   Text('XR18', style: tema.textTheme.titleSmall),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: vidni.length <= 1
-                        ? Text(imePogleda(pogled), style: tema.textTheme.labelLarge)
-                        : SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (final p in vidni)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: ChoiceChip(
-                                      key: ValueKey('mikser-pogled-${p.id}'),
-                                      visualDensity: VisualDensity.compact,
-                                      label: Text(imePogleda(p)),
-                                      selected: p.id == pogled.id,
-                                      onSelected: (_) => MikserPrikaz.pogled.value = p.id,
-                                    ),
-                                  ),
-                              ],
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final p in vidni)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              // Dolg pritisk odpre urejanje zavihka (kanali, vrstni red, ime).
+                              child: GestureDetector(
+                                onLongPress: () => _uredi(context, p),
+                                child: ChoiceChip(
+                                  key: ValueKey('mikser-pogled-${p.id}'),
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(imePogleda(p)),
+                                  selected: p.id == pogled.id,
+                                  onSelected: (_) => MikserPrikaz.pogled.value = p.id,
+                                ),
+                              ),
                             ),
+                          IconButton(
+                            key: const ValueKey('mikser-nov-pogled'),
+                            tooltip: 'Nov zavihek',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.add),
+                            onPressed: () => _uredi(context, null),
                           ),
+                        ],
+                      ),
+                    ),
                   ),
                   IconButton(
                     tooltip: 'Zapri',

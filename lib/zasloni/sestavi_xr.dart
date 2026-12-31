@@ -8,8 +8,9 @@ enum VrstaXr {
   mute('Mute', 'mute'),
   mix('Mix on (v ozvočenje)', 'mix'),
   fader('Fejder', 'fader'),
-  send('Pošiljanje na AUX', 'send'),
+  send('Pošiljanje na AUX ali efekt', 'send'),
   gain('Gain', 'gain'),
+  dca('DCA mize (1–4)', 'dca'),
   idca('iDCA', 'idca');
 
   const VrstaXr(this.ime, this.ukaz);
@@ -27,6 +28,7 @@ String zetonTraku(Trak t) => switch (t.vrsta) {
   VrstaTraku.aux => 'aux${t.st}',
   VrstaTraku.lr => 'lr',
   VrstaTraku.fxSend => 'fxs${t.st}',
+  VrstaTraku.dca => 'dca${t.st}',
 };
 
 /// Sestavi ukaz za mešalko brez tipkanja: vrsta, trakovi, vrednost in čas prehoda. Vrne zapis »XR …«.
@@ -79,6 +81,10 @@ class _SestaviXrState extends State<SestaviXr> {
     _vrsta = v;
     if (v == VrstaXr.idca) {
       _idca = int.tryParse(b[1]) ?? 1;
+    } else if (v == VrstaXr.dca) {
+      for (final d in b[1].split(',')) {
+        if (Trak.zId('dca$d') case final t?) _trakovi.add(t.id);
+      }
     } else {
       for (final t in b[1].split(',')) {
         final r = RegExp(r'^(\d+)-(\d+)$').firstMatch(t);
@@ -93,7 +99,10 @@ class _SestaviXrState extends State<SestaviXr> {
       }
     }
     if (v == VrstaXr.send && b.length >= 4) {
-      _aux = int.tryParse(b[2].toLowerCase().replaceAll('aux', '')) ?? 1;
+      final cilj = b[2].toLowerCase();
+      _aux = cilj.startsWith('fx')
+          ? 6 + (int.tryParse(cilj.substring(2)) ?? 1)
+          : int.tryParse(cilj.replaceAll('aux', '')) ?? 1;
     }
     final vr = b.last.toLowerCase();
     if (!v.zvezno) {
@@ -114,6 +123,10 @@ class _SestaviXrState extends State<SestaviXr> {
       for (final t in Trak.vsi)
         if (t.gain != null) t,
     ],
+    VrstaXr.dca => [
+      for (final t in Trak.vsi)
+        if (t.vrsta == VrstaTraku.dca) t,
+    ],
     _ => Trak.viri,
   };
 
@@ -123,7 +136,12 @@ class _SestaviXrState extends State<SestaviXr> {
         if (_trakovi.contains(t.id)) zetonTraku(t),
     ];
     if (_vrsta != VrstaXr.idca && trakovi.isEmpty) return null;
-    final kdo = _vrsta == VrstaXr.idca ? '$_idca' : trakovi.join(',');
+    final kdo = switch (_vrsta) {
+      VrstaXr.idca => '$_idca',
+      // DCA: samo številke (»XR dca 1,2 -10«).
+      VrstaXr.dca => trakovi.map((z) => z.replaceFirst('dca', '')).join(','),
+      _ => trakovi.join(','),
+    };
     String st(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
     final vrednost = !_vrsta.zvezno
         ? _vklop
@@ -132,7 +150,7 @@ class _SestaviXrState extends State<SestaviXr> {
         : _relativno
         ? '${_db < 0 ? '-' : '+'}=${st(_db.abs())}'
         : st(_db);
-    final aux = _vrsta == VrstaXr.send ? ' aux$_aux' : '';
+    final aux = _vrsta == VrstaXr.send ? (_aux > 6 ? ' fx${_aux - 6}' : ' aux$_aux') : '';
     final cas = _vrsta.zvezno && _cas != null ? ' ${_cas! % 1000 == 0 ? _cas! ~/ 1000 : _cas! / 1000}s' : '';
     return 'XR ${_vrsta.ukaz} $kdo$aux $vrednost$cas';
   }
@@ -163,6 +181,7 @@ class _SestaviXrState extends State<SestaviXr> {
               DropdownButtonFormField<VrstaXr>(
                 key: const ValueKey('xr-vrsta'),
                 initialValue: _vrsta,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Kaj spremenim'),
                 items: [for (final v in VrstaXr.values) DropdownMenuItem(value: v, child: Text(v.ime))],
                 onChanged: (v) => setState(() => _vrsta = v ?? _vrsta),
@@ -207,8 +226,13 @@ class _SestaviXrState extends State<SestaviXr> {
               if (_vrsta == VrstaXr.send)
                 DropdownButtonFormField<int>(
                   initialValue: _aux,
-                  decoration: const InputDecoration(labelText: 'Na AUX'),
-                  items: [for (var a = 1; a <= 6; a++) DropdownMenuItem(value: a, child: Text(m.ime(Trak.aux(a))))],
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Na AUX ali efekt'),
+                  items: [
+                    for (var a = 1; a <= 6; a++) DropdownMenuItem(value: a, child: Text(m.ime(Trak.aux(a)))),
+                    for (var f = 1; f <= 4; f++)
+                      DropdownMenuItem(value: 6 + f, child: Text('Efekt: ${m.ime(Trak.zId('fxs$f')!)}')),
+                  ],
                   onChanged: (v) => setState(() => _aux = v ?? 1),
                 ),
               const SizedBox(height: 12),
