@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
+import 'luci.dart';
 import 'prenos.dart';
 import 'takt.dart';
 import 'xy.dart';
@@ -61,6 +62,7 @@ class Midi extends ChangeNotifier {
   static const _kljucTyros = 'midi_tyros';
   static const _kljucTakta = 'midi_takt';
   static const _kljucXy = 'midi_xy';
+  static const _kljucLuci = 'midi_luci_shranjeni';
 
   bool vklopljen = false;
 
@@ -81,6 +83,9 @@ class Midi extends ChangeNotifier {
 
   /// XY pad v orodni vrstici (en, skupen za vse pesmi).
   NastavitveXy xy = const NastavitveXy();
+
+  /// Shranjeni položaji luči QLC+ (ukaza »LUCI shrani N« in »LUCI poklici N«).
+  final luci = ShranjeneLuci();
 
   /// iPad na špilu: ukazi gredo vodji, ki jih pošlje na svoje naprave (vrne število ukazov brez naprave).
   Future<int> Function(List<PoslaniUkaz>)? prekoVodje;
@@ -171,6 +176,7 @@ class Midi extends ChangeNotifier {
       izhodi = {};
     }
     shranjeneNaprave = (p.getStringList(_kljucNaprav) ?? const []).toSet();
+    luci.izJson(p.getString(_kljucLuci));
     try {
       final st = p.getString(_kljucStikal);
       if (st != null) {
@@ -490,6 +496,16 @@ class Midi extends ChangeNotifier {
     // Ukazi za mešalko gredo prek OSC (tudi brez MIDI); iPad jih pošlje vodji skupaj z MIDI.
     if (prekoVodje == null && ukazi.any((u) => u.ukaz.xr != null)) {
       for (final u in ukazi.where((u) => u.ukaz.xr != null)) {
+        if (ShranjeneLuci.razcleni(u.ukaz.xr!) case (final shrani, final mesto)) {
+          if (shrani) {
+            luci.shrani(mesto);
+            unawaited(SharedPreferences.getInstance().then((p) => p.setString(_kljucLuci, luci.vJson())));
+            _zapisi(u, knjiznica, const ['luči']);
+          } else {
+            await poslji(luci.ukaziZa(mesto), knjiznica: knjiznica, samodejno: samodejno);
+          }
+          continue;
+        }
         xr?.call(u.ukaz.xr!, samodejno);
         _zapisi(u, knjiznica, const ['mešalka']);
       }
@@ -511,6 +527,7 @@ class Midi extends ChangeNotifier {
           Timer(const Duration(milliseconds: 100), () => _prenos.poslji(Uint8List.fromList(konec), n.id));
         }
       }
+      luci.zabelezi(u);
       _zapisi(u, knjiznica, [for (final n in cilji) n.ime]);
       // Majhen presledek, da naprave Bluetooth ne izgubijo ukazov.
       await Future<void>.delayed(const Duration(milliseconds: 10));

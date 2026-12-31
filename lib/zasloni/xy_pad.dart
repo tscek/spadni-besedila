@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../midi/luci.dart';
 import '../midi/midi.dart';
 import '../midi/ukazi.dart';
 import '../midi/xy.dart';
@@ -52,6 +53,44 @@ class _XyPadState extends State<XyPad> {
       _premaknjen = true;
     });
     _posiljalec.premik();
+  }
+
+  /// 10 shranjenih položajev luči QLC+: dotik pokliče, dolg pritisk shrani trenutno stanje.
+  Widget _shranjeneLuci(BuildContext context) {
+    final k = widget.knjiznica;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        children: [
+          Text('Luči: dotik pokliče, dolg pritisk shrani', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            alignment: WrapAlignment.center,
+            children: [
+              for (var i = 1; i <= ShranjeneLuci.mest; i++)
+                SizedBox(
+                  width: 52,
+                  height: 36,
+                  child: OutlinedButton(
+                    key: ValueKey('luci-mesto-$i'),
+                    style: OutlinedButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => ZvokSpila.aplikacija.posljiMidiZapis('LUCI poklici $i', k),
+                    onLongPress: () {
+                      ZvokSpila.aplikacija.posljiMidiZapis('LUCI shrani $i', k);
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(content: Text('Luči shranjene na mesto $i'), duration: const Duration(seconds: 2)),
+                      );
+                    },
+                    child: Text('$i'),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -111,6 +150,7 @@ class _XyPadState extends State<XyPad> {
                   : [if (s.x.isNotEmpty) 'X: ${s.x}', if (s.y.isNotEmpty) 'Y: ${s.y}'].join(' · '),
               style: tema.textTheme.bodySmall,
             ),
+          if (widget.knjiznica.imeKanala(ShranjeneLuci.kanal).isNotEmpty) _shranjeneLuci(context),
           if (n.skupine.length > 1)
             Padding(
               padding: const EdgeInsets.only(top: 8),
