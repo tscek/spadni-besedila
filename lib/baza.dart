@@ -825,6 +825,11 @@ class Baza extends ChangeNotifier {
 
   bool get jeAdministrator => vloge.any((v) => v.vloga == 'Administrator');
 
+  /// Član je samo tonski tehnik (v nobeni zasedbi nima druge vloge): vidi mešalko in besedilo trenutne pesmi.
+  bool get jeTonskiTehnik => vloge.isNotEmpty && vloge.every((v) => v.vloga == vlogaTehnika);
+
+  static const vlogaTehnika = 'Tonski tehnik';
+
   /// Nastavitve špila (administrator): ali vsak obrne pesem za vse, tudi neprijavljene naprave.
   ({bool vsi, bool neprijavljeni}) get obracanje {
     final j = _spil;

@@ -395,7 +395,15 @@ class KanalOblak implements KanalVodje {
   static const tisinaVodje = Duration(seconds: 15);
 
   /// Ta sporočila se ob povezavi ne ponovijo (veljajo le v trenutku, ko jih vodja pošlje).
-  static const _samoSproti = {'preizkus', 'snemanjeUkaz', 'zvokUkaz', 'mikserUkaz', 'glasbaUkaz', 'mikserMeri'};
+  static const _samoSproti = {
+    'preizkus',
+    'snemanjeUkaz',
+    'zvokUkaz',
+    'mikserUkaz',
+    'glasbaUkaz',
+    'mikserMeri',
+    'govorOdgovor',
+  };
 
   final _sporocila = StreamController<dynamic>();
   final _pripravljen = Completer<void>();

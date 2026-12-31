@@ -395,7 +395,41 @@ class Mikser extends ChangeNotifier {
   int neprebranih = 0;
 
   /// Okno se sme premikati: miza odgovarja in ni sredi branja (da premik ne zamenja še neprebrane vrednosti).
-  bool get pripravljen => povezan && !berem;
+  bool get pripravljen => povezan && !berem && !zaklenjenTehniku;
+
+  // ---------- Tonski tehnik ----------
+
+  /// Ali je ta naprava tonski tehnik (nastavi main iz vlog).
+  bool Function() jeTehnik = () => false;
+
+  /// Do kdaj sme tehnik urejati mizo: na vodji iz nastavitev, sledilec ga dobi od vodje.
+  int _tehnikDoOdVodje = 0;
+  int get tehnikDo => vsem != null || neposredno ? Nastavitve.aplikacija.mikserTehnikDo : _tehnikDoOdVodje;
+
+  /// Administrator je za 24 ur dovolil, da mizo ureja tudi tonski tehnik.
+  bool get tehnikSme => DateTime.now().millisecondsSinceEpoch < tehnikDo;
+
+  /// Tehnik brez dovoljenja mizo samo gleda in posluša.
+  bool get zaklenjenTehniku => jeTehnik() && !tehnikSme;
+
+  static const veljavnostTehnika = Duration(hours: 24);
+
+  /// Administrator: dovoli ali prepove urejanje mize tehniku (na vodji takoj, sicer pošlje vodji).
+  void dovoliTehniku(bool da) {
+    final ms = da ? DateTime.now().add(veljavnostTehnika).millisecondsSinceEpoch : 0;
+    if (vsem != null || neposredno || vodji == null) {
+      Nastavitve.aplikacija.nastaviMikserTehnikDo(ms);
+      _objaviVse();
+      notifyListeners();
+    } else {
+      _tehnikDoOdVodje = ms;
+      notifyListeners();
+      _vodji({'akcija': 'tehnik', 'do': ms});
+    }
+  }
+
+  /// Ukaz za vodjo; tehnik ga označi, da ga vodja brez dovoljenja zavrne.
+  void _vodji(Map<String, dynamic> u) => vodji?.call({...u, if (jeTehnik()) 'tehnik': true});
 
   /// Vpraša mešalko za vse vrednosti (naslov brez argumenta vrne vrednost): po malem, da miza in omrežje
   /// ničesar ne zavržeta, in še enkrat za tiste, ki niso prišle.
@@ -513,7 +547,7 @@ class Mikser extends ChangeNotifier {
         _poslji(Osc(naslov));
       });
     } else {
-      vodji?.call({
+      _vodji({
         'akcija': 'nastavi',
         'n': {naslov: vrednost},
       });
@@ -540,7 +574,7 @@ class Mikser extends ChangeNotifier {
   /// povezana z mešalko; ročne ukaze druge naprave pošljejo vodji.
   void izvediZapis(String zapis, {bool samodejno = false}) {
     if (!neposredno) {
-      if (!samodejno) vodji?.call({'akcija': 'zapis', 'z': zapis});
+      if (!samodejno) _vodji({'akcija': 'zapis', 'z': zapis});
       return;
     }
     for (final k in razcleniXr(zapis)) {
@@ -807,7 +841,7 @@ class Mikser extends ChangeNotifier {
     if (!neposredno) {
       idca[st] = nov;
       notifyListeners();
-      vodji?.call({'akcija': 'idca', 'st': st, 'db': nov});
+      _vodji({'akcija': 'idca', 'st': st, 'db': nov});
       return;
     }
     if (st < 1 || st > skupine.length) return;
@@ -974,6 +1008,7 @@ class Mikser extends ChangeNotifier {
         if (_zaObjavo.containsKey('idca')) 'idca': _idcaJson,
         if (_zaObjavo.containsKey('intercom')) 'intercom': govorijo,
         'berem': beremVseh > 0,
+        'tehnikDo': tehnikDo,
       });
       _zaObjavo.clear();
     });
@@ -990,6 +1025,7 @@ class Mikser extends ChangeNotifier {
       'idca': _idcaJson,
       'intercom': govorijo,
       'berem': beremVseh > 0,
+      'tehnikDo': tehnikDo,
       'skupine': [for (final s in Nastavitve.aplikacija.mikserSkupine) s.vJson()],
     });
   }
@@ -1021,6 +1057,7 @@ class Mikser extends ChangeNotifier {
     }
     if (j['povezan'] is bool) povezan = j['povezan'] as bool;
     if (j['berem'] is bool) _beremPriVodji = j['berem'] as bool;
+    if (j['tehnikDo'] case final num t) _tehnikDoOdVodje = t.toInt();
     if (j['intercom'] case final List g) govorijo = List.unmodifiable(g.map((e) => e.toString()));
     if (j['idca'] case final Map m) {
       idca
@@ -1032,7 +1069,18 @@ class Mikser extends ChangeNotifier {
 
   /// Vodja: ukaz sledilca.
   void odSledilca(Map<String, dynamic> u) {
+    // Tonski tehnik brez dovoljenja administratorja mize ne spreminja.
+    if (u['tehnik'] == true && !tehnikSme && u['akcija'] != 'meri') return;
     switch (u['akcija']) {
+      case 'tehnik' when u['tehnik'] != true:
+        final ms = (u['do'] as num?)?.toInt() ?? 0;
+        if (vsem != null || neposredno) {
+          Nastavitve.aplikacija.nastaviMikserTehnikDo(ms);
+          _objaviVse();
+          notifyListeners();
+        } else {
+          vsem?.call({'vrsta': 'mikserUkaz', ...u});
+        }
       case 'meri':
         _meriDrugiDo = DateTime.now().add(const Duration(seconds: 9));
         if (neposredno) {

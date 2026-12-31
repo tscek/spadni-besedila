@@ -5,7 +5,7 @@ import '../baza.dart';
 import '../prijava.dart';
 
 /// Vloge, ki jih aplikacija pozna (prazno = brez vloge, samo ogled).
-const vlogeClanov = ['', 'Gledalec', 'Urejevalec', 'Administrator'];
+const vlogeClanov = ['', 'Gledalec', 'Tonski tehnik', 'Urejevalec', 'Administrator'];
 
 /// Administrator: člani, njihov dostop do aplikacije (Nastopi) in vloge po zasedbah (list Vloge).
 class ClaniVlogeZaslon extends StatefulWidget {

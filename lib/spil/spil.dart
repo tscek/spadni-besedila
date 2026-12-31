@@ -12,6 +12,7 @@ import '../runda.dart';
 import '../snemanje.dart';
 import '../zvok_spila.dart';
 import '../glasba/glasba.dart';
+import '../govor/govor.dart';
 import '../mikser/mikser.dart';
 import 'oblak.dart';
 import 'preizkus.dart';
@@ -283,6 +284,9 @@ class Spil extends ChangeNotifier {
       // Glasba: naprava, ki predvaja, pošilja stanje vsem.
       Glasba.aplikacija.vsem = (m) => _streznik?.poslji(jsonEncode(m));
       Glasba.aplikacija.objavi();
+      // Govori in Poslušaj: ta naprava je središče, če je Windows ob mešalki.
+      Govor.aplikacija.vsem = (m) => _streznik?.poslji(jsonEncode(m));
+      Govor.aplikacija.zacniSredisce();
       // Klicaji: vsak nov ali izbrisan gre takoj vsem.
       _bazaVodje = baza;
       _zadnjiKlicaji = null;
@@ -574,6 +578,8 @@ class Spil extends ChangeNotifier {
         ZvokSpila.aplikacija.odSledilca(u);
       case 'mikser':
         Mikser.aplikacija.odSledilca(u);
+      case 'govor':
+        Govor.aplikacija.odSledilca(u).ignore();
       case 'glasba':
         Glasba.aplikacija.odSledilca(u);
       case 'nastavi' when u['seznam'] is List:
@@ -929,6 +935,7 @@ class Spil extends ChangeNotifier {
         Mikser.aplikacija.vodji = (u) => _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'mikser', ...u});
         Glasba.aplikacija.vodji = (u) => _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'glasba', ...u});
         Glasba.aplikacija.objavi();
+        Govor.aplikacija.vodji = (u) => _posljiVodji({'vrsta': 'ukaz', 'ukaz': 'govor', ...u});
         _predstaviSe();
         // Klicaj iz aplikacije gre tudi vodji (iPad ga vodji pošlje sam prek /api).
         if (!Config.prekoVodje) {
@@ -971,6 +978,8 @@ class Spil extends ChangeNotifier {
             SnemanjeSpila.aplikacija.izvediTu(j);
           } else if (j['vrsta'] == 'zvok' || j['vrsta'] == 'zvokUkaz') {
             ZvokSpila.aplikacija.odVodje(j);
+          } else if (j['vrsta'] == 'govor' || j['vrsta'] == 'govorOdgovor') {
+            Govor.aplikacija.odVodje(j).ignore();
           } else if (j['vrsta'] == 'mikser') {
             Mikser.aplikacija.prevzemi(j);
           } else if (j['vrsta'] == 'mikserUkaz') {
@@ -1017,6 +1026,7 @@ class Spil extends ChangeNotifier {
     baza?.obKlicaju = null;
     ZvokSpila.aplikacija.pozabi();
     Mikser.aplikacija.pozabi();
+    Govor.aplikacija.pozabi().ignore();
     Glasba.aplikacija.pozabi();
     if (povezan) {
       povezan = false;
@@ -1054,6 +1064,7 @@ class Spil extends ChangeNotifier {
     baza?.obKlicaju = null;
     ZvokSpila.aplikacija.pozabi();
     Mikser.aplikacija.pozabi();
+    Govor.aplikacija.pozabi().ignore();
     Glasba.aplikacija.pozabi();
     _ponovnaPovezava?.cancel();
     _nadzorUtripa?.cancel();
@@ -1101,6 +1112,7 @@ class Spil extends ChangeNotifier {
     _bazaVodje = null;
     ZvokSpila.aplikacija.pozabi();
     Mikser.aplikacija.pozabi();
+    Govor.aplikacija.pozabi().ignore();
     // Konec špila: glasba utihne.
     Glasba.aplikacija
       ..koncajSpil()

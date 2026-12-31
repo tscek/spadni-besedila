@@ -208,6 +208,10 @@ class Nastavitve extends ChangeNotifier {
   static const _hraniEfekte = 'hrani_efekte';
   static const _predvajajEfekte = 'predvajaj_efekte';
   static const _fxMidiTu = 'fx_midi_tu';
+  static const _govorSredisce = 'govor_sredisce';
+  static const _govorIzhod = 'govor_izhod';
+  static const _govorVir = 'govor_vir';
+  static const _govorMikrofon = 'govor_mikrofon';
   static const _mikserIp = 'mikser_ip';
   static const _mikserTu = 'mikser_tu';
   static const _mikserTrakovi = 'mikser_trakovi';
@@ -215,6 +219,7 @@ class Nastavitve extends ChangeNotifier {
   static const _mikserSamoAux = 'mikser_samo_aux';
   static const _mikserSkupine = 'mikser_skupine';
   static const _mikserPrehod = 'mikser_prehod';
+  static const _tehnikDo = 'mikser_tehnik_do';
   static const _mikserPogledi = 'mikser_pogledi';
   static const _mikserSirina = 'mikser_sirina';
   static const _intercom = 'mikser_intercom';
@@ -365,6 +370,25 @@ class Nastavitve extends ChangeNotifier {
   /// Na špilu gre ves MIDI s FX (gumbi FX, XY pad in njegovi gumbi) z vseh naprav na to napravo (privzeto PC).
   bool fxMidiTu = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
+  /// Govori in Poslušaj gredo prek te naprave (Windows ob mešalki): govor na [govorIzhod], poslušanje z [govorVir].
+  bool govorSredisce = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  /// Zvočna naprava (ID) za govor v in-ear (npr. USB izhod XR18); prazno = privzeta.
+  String govorIzhod = '';
+
+  /// Vhod (ID), ki ga slišijo tisti, ki poslušajo (npr. USB vhod XR18); prazno = privzeti.
+  String govorVir = '';
+
+  /// Mikrofon te naprave za Govori; prazno = privzeti.
+  String govorMikrofon = '';
+
+  Future<void> nastaviGovorSredisce(bool da) =>
+      _nastavi(() => govorSredisce = da, (p) => p.setBool(_govorSredisce, da));
+  Future<void> nastaviGovorIzhod(String id) => _nastavi(() => govorIzhod = id, (p) => p.setString(_govorIzhod, id));
+  Future<void> nastaviGovorVir(String id) => _nastavi(() => govorVir = id, (p) => p.setString(_govorVir, id));
+  Future<void> nastaviGovorMikrofon(String id) =>
+      _nastavi(() => govorMikrofon = id, (p) => p.setString(_govorMikrofon, id));
+
   Future<void> nastaviFxMidiTu(bool da) => _nastavi(() => fxMidiTu = da, (p) => p.setBool(_fxMidiTu, da));
 
   /// Naslov IP mešalke XR18 (vpiše se na vodji, npr. PC); prazno = brez mešalke.
@@ -387,6 +411,9 @@ class Nastavitve extends ChangeNotifier {
 
   /// Čas prehoda fejderjev in iDCA v ukazih XR (ms); 0 = takoj.
   int mikserPrehod = 1000;
+
+  /// Do kdaj sme tonski tehnik urejati mizo (ms od 1970; 0 = ne sme). Velja na vodji.
+  int mikserTehnikDo = 0;
 
   /// Zavihki v oknu mešalke (LR, AUX 1–6 in svoji), vsak s trakovi v svojem vrstnem redu.
   List<PogledMikserja> mikserPogledi = PogledMikserja.privzeti();
@@ -441,6 +468,7 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviGlasbaGlasnost(double g) =>
       _nastavi(() => glasbaGlasnost = g.clamp(0.0, 1.0), (p) => p.setDouble(_glasbaGlasnost, g));
 
+  Future<void> nastaviMikserTehnikDo(int ms) => _nastavi(() => mikserTehnikDo = ms, (p) => p.setInt(_tehnikDo, ms));
   Future<void> nastaviMikserPrehod(int ms) =>
       _nastavi(() => mikserPrehod = ms.clamp(0, 10000), (p) => p.setInt(_mikserPrehod, ms));
   Future<void> nastaviIntercomUkazi(String v) =>
@@ -573,12 +601,17 @@ class Nastavitve extends ChangeNotifier {
     hraniEfekte = p.getBool(_hraniEfekte) ?? d.hraniEfekte;
     predvajajEfekte = p.getBool(_predvajajEfekte) ?? d.predvajajEfekte;
     fxMidiTu = p.getBool(_fxMidiTu) ?? d.fxMidiTu;
+    govorSredisce = p.getBool(_govorSredisce) ?? d.govorSredisce;
+    govorIzhod = p.getString(_govorIzhod) ?? '';
+    govorVir = p.getString(_govorVir) ?? '';
+    govorMikrofon = p.getString(_govorMikrofon) ?? '';
     mikserIp = p.getString(_mikserIp) ?? d.mikserIp;
     mikserTu = p.getBool(_mikserTu) ?? d.mikserTu;
     mikserTrakovi = p.getStringList(_mikserTrakovi) ?? d.mikserTrakovi;
     mikserAux = (p.getInt(_mikserAux) ?? d.mikserAux).clamp(0, 6);
     mikserSamoAux = p.getBool(_mikserSamoAux) ?? d.mikserSamoAux;
     mikserPrehod = (p.getInt(_mikserPrehod) ?? d.mikserPrehod).clamp(0, 10000);
+    mikserTehnikDo = p.getInt(_tehnikDo) ?? 0;
     intercomUkazi = p.getString(_intercom) ?? d.intercomUkazi;
     glasbaTu = p.getBool(_glasbaTu) ?? d.glasbaTu;
     glasbaIzhod = p.getString(_glasbaIzhod) ?? d.glasbaIzhod;

@@ -6,6 +6,7 @@ import '../mikser/osc.dart';
 import '../mikser/pogled.dart';
 import '../nastavitve.dart';
 import 'fx_panel.dart';
+import 'govori.dart';
 import 'mikser_nastavitve.dart' show urediPogledMikserja;
 
 /// Ali je okno mešalke odprto (gumb v orodni vrstici).
@@ -48,7 +49,18 @@ class MikserGumb extends StatelessWidget {
 
 /// Okno mešalke: zavihki (LR, AUX, svoji) s trakovi v izbranem vrstnem redu; vrstica se pomika levo-desno.
 class MikserOkno extends StatelessWidget {
-  const MikserOkno({super.key});
+  const MikserOkno({super.key, this.zapri = true});
+
+  /// Gumb za zapiranje (tonski tehnik ima okno čez cel zaslon, brez zapiranja).
+  final bool zapri;
+
+  /// Ali je član administrator (meni za dovoljenje tonskemu tehniku); nastavi main.
+  static bool Function() jeAdmin = () => false;
+
+  static String _ura(int ms) {
+    final t = DateTime.fromMillisecondsSinceEpoch(ms);
+    return '${t.day}. ${t.month}. ${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+  }
 
   static Future<void> _uredi(BuildContext context, PogledMikserja? p) async {
     final id = await urediPogledMikserja(context, p);
@@ -119,7 +131,7 @@ class MikserOkno extends StatelessWidget {
                               padding: const EdgeInsets.only(right: 4),
                               // Dolg pritisk odpre urejanje zavihka (kanali, vrstni red, ime).
                               child: GestureDetector(
-                                onLongPress: () => _uredi(context, p),
+                                onLongPress: m.jeTehnik() ? null : () => _uredi(context, p),
                                 child: ChoiceChip(
                                   key: ValueKey('mikser-pogled-${p.id}'),
                                   visualDensity: VisualDensity.compact,
@@ -129,25 +141,58 @@ class MikserOkno extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          IconButton(
-                            key: const ValueKey('mikser-nov-pogled'),
-                            tooltip: 'Nov zavihek',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.add),
-                            onPressed: () => _uredi(context, null),
-                          ),
+                          if (!m.jeTehnik())
+                            IconButton(
+                              key: const ValueKey('mikser-nov-pogled'),
+                              tooltip: 'Nov zavihek',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.add),
+                              onPressed: () => _uredi(context, null),
+                            ),
                         ],
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Zapri',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => MikserPrikaz.odprt.value = false,
-                  ),
+                  // Govori in Poslušaj (tehnik ju ima zgoraj v vrstici).
+                  if (zapri) const GovoriGumb(),
+                  if (jeAdmin())
+                    PopupMenuButton<String>(
+                      key: const ValueKey('mikser-meni'),
+                      tooltip: 'Več',
+                      onSelected: (v) {
+                        if (v == 'tehnik') m.dovoliTehniku(!m.tehnikSme);
+                      },
+                      itemBuilder: (_) => [
+                        CheckedPopupMenuItem(
+                          key: const ValueKey('mikser-tehnik'),
+                          value: 'tehnik',
+                          checked: m.tehnikSme,
+                          child: Text(
+                            m.tehnikSme
+                                ? 'Mizo ureja tudi tonski tehnik (do ${_ura(m.tehnikDo)})'
+                                : 'Mizo ureja tudi tonski tehnik (24 ur)',
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (zapri)
+                    IconButton(
+                      tooltip: 'Zapri',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => MikserPrikaz.odprt.value = false,
+                    ),
                 ],
               ),
             ),
+            if (m.zaklenjenTehniku)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Text(
+                  'Samo ogled: urejanje mize za ta špil dovoli administrator (meni ⋮ v oknu mešalke).',
+                  key: const ValueKey('mikser-tehnik-zaklenjeno'),
+                  style: tema.textTheme.bodySmall,
+                ),
+              ),
             if (m.povezan && m.berem)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

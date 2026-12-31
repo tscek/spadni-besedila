@@ -15,7 +15,6 @@ import 'efekti.dart';
 import 'uvodi.dart';
 import 'zvok_spila.dart';
 import 'zasloni/intercom_okvir.dart';
-import 'zasloni/mikser_okno.dart' show MikserPrikaz;
 import 'zasloni/nadzorna_plosca.dart';
 import 'zasloni/ohranjevalnik.dart';
 import 'zasloni/pesem_zaslon.dart';
@@ -30,7 +29,10 @@ import 'risbe.dart';
 import 'runda.dart';
 import 'snemanje.dart';
 import 'tipkovnica.dart';
+import 'govor/govor.dart';
+import 'zasloni/mikser_okno.dart';
 import 'zasloni/seznam_zaslon.dart';
+import 'zasloni/tehnik_zaslon.dart';
 import 'zasloni/spil_zaslon.dart';
 
 Future<void> main(List<String> argumenti) async {
@@ -96,7 +98,10 @@ Future<void> main(List<String> argumenti) async {
     }
     Mikser.aplikacija.izvediZapis(zapis, samodejno: samodejno);
   };
+  MikserOkno.jeAdmin = () => baza.jeAdministrator;
+  Govor.aplikacija.mojeIme = () => baza.imeClana;
   Mikser.aplikacija
+    ..jeTehnik = (() => baza.jeTonskiTehnik)
     ..mojeIme = (() => baza.imeClana)
     // Intercom je nastavitev člana (velja na vseh njegovih napravah).
     ..intercomZapis = (() => baza.mojeNastavitve[Mikser.kljucIntercoma] ?? Nastavitve.aplikacija.intercomUkazi)
@@ -457,6 +462,8 @@ class SpadniBesedila extends StatelessWidget {
           if (!prijava.prijavljen && baza.pesmi.isEmpty) {
             return PrijavaZaslon(prijava: prijava);
           }
+          // Tonski tehnik: samo mešalka (in besedilo trenutne pesmi).
+          if (baza.jeTonskiTehnik) return TehnikZaslon(baza: baza, prijava: prijava, spil: spil);
           return SeznamZaslon(prijava: prijava, baza: baza, posodobitev: posodobitev, spil: spil);
         },
       ),

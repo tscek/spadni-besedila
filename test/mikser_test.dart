@@ -527,6 +527,39 @@ void main() {
     expect(zetonTraku(Trak.zId('dca3')!), 'dca3');
   });
 
+  test('tonski tehnik: brez dovoljenja vodja zavrne spremembe; administrator dovoli za 24 ur', () async {
+    final (vodja, sim) = await _povezan();
+    addTearDown(vodja.odklopi);
+    final tehnik = Mikser()
+      ..ustvari = (() => null)
+      ..jeTehnik = () => true;
+    vodja.vsem = (j) => tehnik.prevzemi(_json(j));
+    tehnik.vodji = (j) => vodja.odSledilca(_json(j));
+    vodja.objavi();
+    expect(tehnik.zaklenjenTehniku, isTrue);
+    expect(tehnik.pripravljen, isFalse);
+    tehnik.nastavi('/ch/05/mix/on', 0);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(sim.stanje['/ch/05/mix/on'], isNot(0));
+    // Administrator (na vodji) dovoli: tehnik to izve in sme urejati.
+    vodja.dovoliTehniku(true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(tehnik.tehnikSme, isTrue);
+    expect(tehnik.zaklenjenTehniku, isFalse);
+    tehnik.nastavi('/ch/05/mix/on', 0);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(sim.stanje['/ch/05/mix/on'], 0);
+    expect(
+      Nastavitve.aplikacija.mikserTehnikDo,
+      greaterThan(DateTime.now().add(const Duration(hours: 23)).millisecondsSinceEpoch),
+    );
+    // Tehnik si dovoljenja ne more dati sam.
+    vodja.dovoliTehniku(false);
+    tehnik.dovoliTehniku(true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(vodja.tehnikSme, isFalse);
+  });
+
   test('seznam kanalov s presledki za vejico', () {
     final m = Mikser();
     expect(m.razcleniXr('XR mix 1, 2, 4 off').map((k) => k.naslov), [

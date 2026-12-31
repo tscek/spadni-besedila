@@ -19,6 +19,7 @@ import 'efekti_zaslon.dart';
 import 'deli_aplikacijo.dart';
 import 'pdf_risanje.dart';
 import 'midi_zaslon.dart';
+import 'govori.dart' show NastavitveGovora;
 import 'glasba_nastavitve.dart';
 import 'mikser_nastavitve.dart';
 import 'tipkovnica_zaslon.dart';
@@ -663,7 +664,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
             ],
           ),
           _p(
-            'Mešalka XR18 OSC mixer fejderji AUX in-ear iDCA DCA mute mix on intercom merilniki',
+            'Mešalka XR18 OSC mixer fejderji AUX in-ear iDCA DCA mute mix on intercom merilniki govori poslušaj tonski tehnik',
             (c) => [
               ListTile(
                 key: const ValueKey('nastavitve-mikser'),
@@ -681,6 +682,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                   ),
                 ),
               ),
+              const NastavitveGovora(),
             ],
           ),
           if (admin) _p('Tyros MIDI kanal banka', (c) => [_Tyros(baza: baza, api: Api(prijava.zeton))]),

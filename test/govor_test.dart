@@ -1,0 +1,113 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:spadni_besedila/govor/govor.dart';
+import 'package:spadni_besedila/nastavitve.dart';
+
+class _Povezava implements PovezavaGovora {
+  _Povezava(this.ime);
+  final String ime;
+  bool zaprta = false;
+  String? odgovor;
+
+  @override
+  Future<void> zapri() async => zaprta = true;
+}
+
+class _Prenos implements PrenosGovora {
+  final povezave = <_Povezava>[];
+  String? izhod;
+  String? vir;
+
+  @override
+  Future<(PovezavaGovora, String)> ponudi(VrstaGovora vrsta, {String mikrofon = ''}) async {
+    final p = _Povezava('ponudba-${vrsta.name}');
+    povezave.add(p);
+    return (p, 'offer:${vrsta.name}');
+  }
+
+  @override
+  Future<void> odgovor(PovezavaGovora p, String sdp) async => (p as _Povezava).odgovor = sdp;
+
+  @override
+  Future<(PovezavaGovora, String)> sprejmi(VrstaGovora vrsta, String ponudba, {String vir = ''}) async {
+    this.vir = vir;
+    final p = _Povezava('sredisce-${vrsta.name}');
+    povezave.add(p);
+    return (p, 'answer:$ponudba');
+  }
+
+  @override
+  Future<void> izberiIzhod(String id) async => izhod = id;
+
+  @override
+  Future<List<({String id, String ime})>> naprave(String vrsta) async => const [];
+}
+
+Future<void> _malo() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    Nastavitve.aplikacija = Nastavitve();
+    await Nastavitve.aplikacija.nalozi();
+  });
+
+  test('govori: ponudba gre vodji (središču), odgovor nazaj; središče ve, kdo govori; konec zapre', () async {
+    final mozno = Govor.sredisceMozno;
+    Govor.sredisceMozno = true;
+    addTearDown(() => Govor.sredisceMozno = mozno);
+    Nastavitve.aplikacija
+      ..govorSredisce = true
+      ..govorIzhod = 'usb-xr18'
+      ..govorVir = 'usb-vhod';
+    final prenosVodje = _Prenos();
+    final prenosClana = _Prenos();
+    final vodja = Govor(prenos: prenosVodje);
+    final clan = Govor(prenos: prenosClana)..mojeIme = () => 'Matej';
+    vodja.vsem = (j) => clan.odVodje(j);
+    clan.vodji = (u) => vodja.odSledilca(u);
+
+    vodja.zacniSredisce();
+    await _malo();
+    expect(prenosVodje.izhod, 'usb-xr18');
+    expect(clan.mogoce, isTrue);
+
+    await clan.preklopi(VrstaGovora.govori);
+    await _malo();
+    expect(clan.aktivno, VrstaGovora.govori);
+    expect(clan.povezujem, isFalse);
+    expect(prenosClana.povezave.single.odgovor, 'answer:offer:govori');
+    expect(clan.govorijo, ['Matej']);
+
+    // Preklop na poslušanje: prejšnja povezava se zapre, središče pošilja z izbranega vira.
+    await clan.preklopi(VrstaGovora.poslusaj);
+    await _malo();
+    expect(prenosClana.povezave.first.zaprta, isTrue);
+    expect(prenosVodje.povezave.first.zaprta, isTrue);
+    expect(prenosVodje.vir, 'usb-vhod');
+    expect(clan.govorijo, isEmpty);
+
+    await clan.preklopi(VrstaGovora.poslusaj);
+    await _malo();
+    expect(clan.aktivno, isNull);
+    expect(prenosVodje.povezave.last.zaprta, isTrue);
+  });
+
+  test('vodja brez središča (npr. telefon): član dobi napako, nič ne ostane odprto', () async {
+    final mozno = Govor.sredisceMozno;
+    Govor.sredisceMozno = false;
+    addTearDown(() => Govor.sredisceMozno = mozno);
+    final vodja = Govor(prenos: _Prenos());
+    final prenosClana = _Prenos();
+    final clan = Govor(prenos: prenosClana);
+    vodja.vsem = (j) => clan.odVodje(j);
+    clan.vodji = (u) => vodja.odSledilca(u);
+    vodja.zacniSredisce();
+    await _malo();
+    expect(clan.mogoce, isFalse);
+    await clan.preklopi(VrstaGovora.govori);
+    expect(clan.aktivno, isNull);
+    expect(clan.napaka, contains('Vodja nima zvoka'));
+    expect(prenosClana.povezave, isEmpty);
+  });
+}
