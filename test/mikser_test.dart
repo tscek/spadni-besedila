@@ -554,6 +554,16 @@ void main() {
     expect(dbIzGaina(sim.stanje['/headamp/01/gain'] as double), closeTo(20, 0.01));
     expect(sim.stanje['/ch/03/mix/01/level'], closeTo(0.75, 0.001));
 
+    // Izklop vrne z istim časom prehoda kot vklop: 0s = takoj, tudi ko je privzeti prehod 1 s.
+    Nastavitve.aplikacija.mikserPrehod = 1000;
+    await Nastavitve.aplikacija.nastaviIntercomUkazi('XR send 3 aux1 -inf 0s');
+    vodja.intercom();
+    expect(sim.stanje['/ch/03/mix/01/level'], 0.0);
+    vodja.intercom();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(sim.stanje['/ch/03/mix/01/level'], closeTo(0.75, 0.001));
+    Nastavitve.aplikacija.mikserPrehod = 0;
+
     // Sledilec pošlje svoje ukaze vodji, okvir vidijo vsi.
     final sledilec = Mikser()
       ..ustvari = (() => null)

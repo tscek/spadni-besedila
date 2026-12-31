@@ -312,6 +312,7 @@ class Mikser extends ChangeNotifier {
       povezan = false;
       stanje.clear();
       _intercomi.clear();
+      _casiIntercomov.clear();
       govorijo = const [];
       _objaviVse();
       notifyListeners();
@@ -847,6 +848,9 @@ class Mikser extends ChangeNotifier {
   /// Na napravi z mešalko: kdo ima vklopljen intercom in vrednosti, ki so bile pred vklopom.
   final Map<String, Map<String, Object>> _intercomi = {};
 
+  /// Čas prehoda vsake vrednosti ob vklopu intercoma: izklop vrne z istim časom (0s = takoj).
+  final Map<String, Map<String, int>> _casiIntercomov = {};
+
   /// Kdo ima vklopljen intercom (na vseh napravah, za rdeč okvir).
   List<String> govorijo = const [];
 
@@ -899,20 +903,25 @@ class Mikser extends ChangeNotifier {
         return;
       }
       final prej = <String, Object>{};
+      final casi = <String, int>{};
       for (final k in koraki) {
+        final kljuc = k.idca > 0 ? 'idca${k.idca}' : k.naslov;
         if (k.idca > 0) {
-          prej.putIfAbsent('idca${k.idca}', () => idca[k.idca] ?? 0.0);
+          prej.putIfAbsent(kljuc, () => idca[k.idca] ?? 0.0);
         } else if (stanje[k.naslov] case final v?) {
-          prej.putIfAbsent(k.naslov, () => v);
+          prej.putIfAbsent(kljuc, () => v);
         }
+        casi.putIfAbsent(kljuc, () => k.cas ?? Nastavitve.aplikacija.mikserPrehod);
       }
       _intercomi[ime] = prej;
+      _casiIntercomov[ime] = casi;
       koraki.forEach(_izvedi);
     } else {
       final prej = _intercomi.remove(ime);
+      final casi = _casiIntercomov.remove(ime) ?? const {};
       if (prej == null) return;
-      final cas = Nastavitve.aplikacija.mikserPrehod;
       for (final e in prej.entries) {
+        final cas = casi[e.key] ?? Nastavitve.aplikacija.mikserPrehod;
         final st = e.key.startsWith('idca') ? int.tryParse(e.key.substring(4)) : null;
         if (st != null) {
           _premakniIdca(st, (e.value as num).toDouble(), cas);
