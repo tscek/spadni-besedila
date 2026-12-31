@@ -24,6 +24,7 @@ import 'orodja.dart';
 import 'pesem_zaslon.dart';
 import 'setliste_zaslon.dart';
 import 'spil_zaslon.dart';
+import 'tehnik_zaslon.dart';
 import 'stanje_naprave.dart';
 import 'neposlano.dart';
 import 'urejanje_pesmi.dart';
@@ -400,6 +401,17 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
                     : const Icon(Icons.sync),
                 onPressed: baza.osvezujem ? null : _osvezi,
               ),
+              if (baza.vloge.isNotEmpty)
+                IconButton(
+                  key: const ValueKey('odpri-tehnika'),
+                  tooltip: 'Tonski tehnik',
+                  icon: const Icon(Icons.headset_mic_outlined),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TehnikZaslon(baza: baza, prijava: widget.prijava, spil: widget.spil),
+                    ),
+                  ),
+                ),
               RundaGumb(baza: baza),
               SpilGumb(spil: widget.spil, baza: baza, prijava: widget.prijava),
               // Meni ⋮ je vedno skrajno desno.

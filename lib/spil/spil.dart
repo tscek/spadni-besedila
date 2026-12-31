@@ -139,6 +139,9 @@ class Spil extends ChangeNotifier {
   /// Ta naprava pomika besedilo vsem na špilu (stikalo v meniju Špil, samo na tej napravi).
   bool pomikamVsem = false;
 
+  /// Odprt pogled tonskega tehnika: besedilo sledi pesmi vodje, ne pa obračanju in pomikanju.
+  int prezriPomik = 0;
+
   /// Zadnji pomik naprave, ki pomika vsem (zaslon pesmi mu sledi, če je odprta ista pesem).
   final pomik = ValueNotifier<PomikPesmi?>(null);
 
@@ -497,7 +500,7 @@ class Spil extends ChangeNotifier {
       final p = _pomikIz(j);
       if (p == null) return;
       _streznik?.poslji(jsonEncode({'vrsta': 'pomik', 'pesem': p.pesem, 'pdf': p.pdf, 'polozaj': p.polozaj}));
-      if (!pomikamVsem) pomik.value = p;
+      if (!pomikamVsem && prezriPomik == 0) pomik.value = p;
       return;
     }
     if (j['ukaz'] == 'porocilo' && j['porocilo'] is Map) {
@@ -967,7 +970,7 @@ class Spil extends ChangeNotifier {
             stanje = s;
             notifyListeners();
           } else if (j['vrsta'] == 'pomik') {
-            if (!pomikamVsem) pomik.value = _pomikIz(j);
+            if (!pomikamVsem && prezriPomik == 0) pomik.value = _pomikIz(j);
           } else if (j['vrsta'] == 'runda') {
             Runda.aplikacija.prevzemi(j);
           } else if (j['vrsta'] == 'odigrane') {

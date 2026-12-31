@@ -27,10 +27,17 @@ class _TehnikZaslonState extends State<TehnikZaslon> {
   @override
   void initState() {
     super.initState();
+    widget.spil.prezriPomik++;
     // Tehnik vedno sledi vodji (sam ne vodi).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.spil.vloga == VlogaSpila.nic && !widget.spil.izklopljen) widget.spil.samodejnoSledi();
     });
+  }
+
+  @override
+  void dispose() {
+    widget.spil.prezriPomik--;
+    super.dispose();
   }
 
   String get _trenutna {
@@ -87,7 +94,6 @@ class _TehnikZaslonState extends State<TehnikZaslon> {
       final pesem = _trenutna;
       return Scaffold(
         appBar: AppBar(
-          automaticallyImplyLeading: false,
           titleSpacing: 12,
           title: Row(
             children: [

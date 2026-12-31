@@ -16,7 +16,7 @@ class Posodobitev extends ChangeNotifier {
   final http.Client? github;
 
   /// Javne gradnje (ZIP in APK sta prevelika za nalaganje prek skripte na Drive).
-  static const izdaje = 'https://api.github.com/repos/tscek/spadni-besedila/releases?per_page=30';
+  static const izdaje = 'https://api.github.com/repos/tscek/spadni-besedila/releases?per_page=100';
 
   int? trenutna;
   int? nova;
