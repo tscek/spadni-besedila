@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../baza.dart';
@@ -1252,77 +1255,83 @@ class _IzbiraMidiState extends State<_IzbiraMidi> {
       title: const Text('Dodaj ukaz ali makro'),
       content: SizedBox(
         width: 420,
-        height: 420,
+        // Na telefonu s tipkovnico ostane dovolj prostora za seznam (vse je v enem seznamu, ki se pomika).
+        height: math.min(420, MediaQuery.sizeOf(context).height * 0.6),
         child: Column(
           children: [
             TextField(
               controller: _iskanje,
-              autofocus: true,
+              // Tipkovnica na telefonu se odpre šele ob tapu na iskanje.
+              autofocus: const {
+                TargetPlatform.windows,
+                TargetPlatform.linux,
+                TargetPlatform.macOS,
+              }.contains(defaultTargetPlatform),
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Išči ali vpiši npr. CC 9 12 127',
               ),
             ),
-            if (neposreden == null) ...[
-              ListTile(
-                key: const ValueKey('izbira-xr'),
-                leading: const Icon(Icons.tune),
-                title: const Text('Ukaz za mešalko XR18'),
-                subtitle: const Text('Mute, mix on, fejder, pošiljanje, gain, iDCA'),
-                onTap: () async {
-                  final navigator = Navigator.of(context);
-                  final zapis = await sestaviXr(context);
-                  if (zapis != null) navigator.pop(zapis);
-                },
-              ),
-              ListTile(
-                key: const ValueKey('izbira-glasba'),
-                leading: const Icon(Icons.queue_music),
-                title: const Text('Glasba'),
-                subtitle: const Text('Predvajaj, pavza, glasnost postopno, playlista'),
-                onTap: () async {
-                  final navigator = Navigator.of(context);
-                  final zapis = await sestaviGlasbo(context);
-                  if (zapis != null) navigator.pop(zapis);
-                },
-              ),
-              ListTile(
-                key: const ValueKey('izbira-fx'),
-                leading: const Icon(Icons.graphic_eq),
-                title: const Text('Efekt FX'),
-                subtitle: const Text('Kot pritisk gumba na FX panelu'),
-                onTap: () async {
-                  final navigator = Navigator.of(context);
-                  final ime = await _izberiFx(context);
-                  if (ime != null) navigator.pop('FX $ime');
-                },
-              ),
-            ],
-            if (neposreden != null)
-              ListTile(
-                leading: PikaKanala(kanal: neposreden.kanal, knjiznica: k),
-                title: Text(neposreden.zapis),
-                subtitle: Text(neposreden.opis(k.imeKanala(neposreden.kanal))),
-                onTap: () => Navigator.pop(context, neposreden.zapis),
-              )
-            else
-              ListTile(
-                leading: const Icon(Icons.tune),
-                title: const Text('Sestavi ukaz (CC / PC / Nota)'),
-                subtitle: const Text('Brez imena, samo za to mesto'),
-                onTap: () async {
-                  final navigator = Navigator.of(context);
-                  final zapis = await showDialog<String>(
-                    context: context,
-                    builder: (_) => SestaviUkaz(knjiznica: k),
-                  );
-                  if (zapis != null) navigator.pop(zapis);
-                },
-              ),
             Expanded(
               child: ListView(
                 children: [
+                  if (neposreden == null) ...[
+                    ListTile(
+                      key: const ValueKey('izbira-xr'),
+                      leading: const Icon(Icons.tune),
+                      title: const Text('Ukaz za mešalko XR18'),
+                      subtitle: const Text('Mute, mix on, fejder, pošiljanje, gain, iDCA'),
+                      onTap: () async {
+                        final navigator = Navigator.of(context);
+                        final zapis = await sestaviXr(context);
+                        if (zapis != null) navigator.pop(zapis);
+                      },
+                    ),
+                    ListTile(
+                      key: const ValueKey('izbira-glasba'),
+                      leading: const Icon(Icons.queue_music),
+                      title: const Text('Glasba'),
+                      subtitle: const Text('Predvajaj, pavza, glasnost postopno, playlista'),
+                      onTap: () async {
+                        final navigator = Navigator.of(context);
+                        final zapis = await sestaviGlasbo(context);
+                        if (zapis != null) navigator.pop(zapis);
+                      },
+                    ),
+                    ListTile(
+                      key: const ValueKey('izbira-fx'),
+                      leading: const Icon(Icons.graphic_eq),
+                      title: const Text('Efekt FX'),
+                      subtitle: const Text('Kot pritisk gumba na FX panelu'),
+                      onTap: () async {
+                        final navigator = Navigator.of(context);
+                        final ime = await _izberiFx(context);
+                        if (ime != null) navigator.pop('FX $ime');
+                      },
+                    ),
+                  ],
+                  if (neposreden != null)
+                    ListTile(
+                      leading: PikaKanala(kanal: neposreden.kanal, knjiznica: k),
+                      title: Text(neposreden.zapis),
+                      subtitle: Text(neposreden.opis(k.imeKanala(neposreden.kanal))),
+                      onTap: () => Navigator.pop(context, neposreden.zapis),
+                    )
+                  else
+                    ListTile(
+                      leading: const Icon(Icons.tune),
+                      title: const Text('Sestavi ukaz (CC / PC / Nota)'),
+                      subtitle: const Text('Brez imena, samo za to mesto'),
+                      onTap: () async {
+                        final navigator = Navigator.of(context);
+                        final zapis = await showDialog<String>(
+                          context: context,
+                          builder: (_) => SestaviUkaz(knjiznica: k),
+                        );
+                        if (zapis != null) navigator.pop(zapis);
+                      },
+                    ),
                   for (final i in imena)
                     ListTile(
                       dense: true,
