@@ -39,7 +39,12 @@ class PrenosWebRtc implements PrenosGovora {
       'audio': id.isEmpty
           ? true
           : {
-              'deviceId': id,
+              // Vhod izbere 'optional' sourceId (na Windows 'deviceId' pomeni IZHOD, brez sourceId pa vzame
+              // privzeti mikrofon, zato je Poslušaj predvajal mikrofon računalnika).
+              'optional': [
+                {'sourceId': id},
+              ],
+              if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) 'deviceId': id,
               // Poslušanje glasbe in govora z mize: brez obdelave za klice.
               'echoCancellation': false,
               'noiseSuppression': false,
