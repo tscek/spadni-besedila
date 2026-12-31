@@ -96,6 +96,7 @@ void main() {
     expect(spil.vloga, VlogaSpila.sledilec);
     // Obračanje drugih tehniku ne premika besedila.
     expect(spil.prezriPomik, 1);
+    expect(TehnikZaslon.odprtih, 1);
     // Govori in Poslušaj sta tu (brez vodje onemogočena).
     expect(find.byKey(const ValueKey('govor-govori')), findsOneWidget);
     expect(find.byKey(const ValueKey('govor-poslusaj')), findsOneWidget);
@@ -110,6 +111,7 @@ void main() {
     expect(find.text('MIDI'), findsNothing);
     await t.pumpWidget(const SizedBox());
     expect(spil.prezriPomik, 0);
+    expect(TehnikZaslon.odprtih, 0);
     await t.runAsync(spil.ustavi);
     await t.pump(const Duration(seconds: 1));
   });

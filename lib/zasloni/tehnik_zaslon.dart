@@ -19,6 +19,9 @@ class TehnikZaslon extends StatefulWidget {
   final Prijava prijava;
   final Spil spil;
 
+  /// Odprti pogledi tehnika: medtem se besedilo ne odpira samo (samo z gumbom Besedilo).
+  static int odprtih = 0;
+
   @override
   State<TehnikZaslon> createState() => _TehnikZaslonState();
 }
@@ -28,6 +31,7 @@ class _TehnikZaslonState extends State<TehnikZaslon> {
   void initState() {
     super.initState();
     widget.spil.prezriPomik++;
+    TehnikZaslon.odprtih++;
     // Tehnik vedno sledi vodji (sam ne vodi).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.spil.vloga == VlogaSpila.nic && !widget.spil.izklopljen) widget.spil.samodejnoSledi();
@@ -37,6 +41,7 @@ class _TehnikZaslonState extends State<TehnikZaslon> {
   @override
   void dispose() {
     widget.spil.prezriPomik--;
+    TehnikZaslon.odprtih--;
     super.dispose();
   }
 

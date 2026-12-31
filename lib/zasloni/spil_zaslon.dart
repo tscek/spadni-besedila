@@ -18,6 +18,7 @@ import 'naslednje.dart';
 import 'pesem_zaslon.dart';
 import 'preizkus_zaslon.dart';
 import 'urejanje_pesmi.dart';
+import 'tehnik_zaslon.dart';
 
 /// Kaj naprava naredi ob zagonu aplikacije.
 enum PrivzetaVloga { auto, sama, vodja, sledilec }
@@ -669,8 +670,8 @@ class _IzbiraPrivzeteState extends State<_IzbiraPrivzete> {
 
 /// Pokaže zaslon sledenja (če še ni odprt) nad seznamom pesmi.
 void pokaziSledenje(NavigatorState navigator, {required Spil spil, required Baza baza, required Prijava prijava}) {
-  // Na nadzorni plošči se besedilo ne odpre.
-  if (NadzornaPlosca.odprtih.value > 0) return;
+  // Na nadzorni plošči in v pogledu tonskega tehnika se besedilo ne odpre samo.
+  if (NadzornaPlosca.odprtih.value > 0 || TehnikZaslon.odprtih > 0) return;
   var odprt = false;
   navigator.popUntil((r) {
     odprt = r.settings.name == SledilecZaslon.ime;
