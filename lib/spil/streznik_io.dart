@@ -193,6 +193,13 @@ class StreznikIo implements StreznikVodje {
       return;
     }
     final r = z.response;
+    if (pot == '/kdo') {
+      // Sledilec prek interneta preveri, ali je vodja dosegljiv tudi na tem WiFi-ju.
+      r.headers.contentType = ContentType.json;
+      r.write(jsonEncode({'spadni': 1, 'ime': baza.imeClana}));
+      await r.close();
+      return;
+    }
     if (pot == '/api') {
       r.headers.contentType = ContentType.json;
       if (z.method == 'POST') {
@@ -351,6 +358,35 @@ Future<void> _multicast(bool vklopi) async {
   try {
     await const MethodChannel('si.spadnifantje/omrezje').invokeMethod<void>('multicast', vklopi);
   } catch (_) {}
+}
+
+Future<List<String>> naslovaLan() async {
+  final out = <String>[];
+  try {
+    for (final v in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
+      final i = v.name.toLowerCase();
+      if (i.startsWith('rmnet') || i.startsWith('ccmni') || i.contains('tun')) continue;
+      for (final a in v.addresses) {
+        if (!a.isLoopback && !a.isLinkLocal) out.add(a.address);
+      }
+    }
+  } catch (_) {}
+  return out;
+}
+
+Future<bool> jeVodja(String naslov) async {
+  final odjemalec = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+  try {
+    final z = await odjemalec.getUrl(Uri.parse(naslov).replace(path: '/kdo'));
+    final o = await z.close().timeout(const Duration(seconds: 2));
+    if (o.statusCode != 200) return false;
+    final telo = await utf8.decoder.bind(o).join().timeout(const Duration(seconds: 2));
+    return (jsonDecode(telo) as Map)['spadni'] == 1;
+  } catch (_) {
+    return false;
+  } finally {
+    odjemalec.close(force: true);
+  }
 }
 
 /// IPv4 naslov naprave na lokalnem omrežju (WiFi ali dostopna točka), ki ga vidijo drugi.

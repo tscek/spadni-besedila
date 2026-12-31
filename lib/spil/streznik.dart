@@ -27,3 +27,9 @@ typedef NajdenVodja = ({String naslov, String ime});
 
 /// Vodje, ki se oglašajo na lokalnem omrežju. V brskalniku iskanje ni mogoče (prazen tok).
 Stream<NajdenVodja> isciVodjo() => izvedba.isciVodjo();
+
+/// IPv4 naslovi te naprave na lokalnih omrežjih (brez mobilnih podatkov); vodja jih objavi v oblaku.
+Future<List<String>> naslovaLan() => izvedba.naslovaLan();
+
+/// Ali se na naslovu (npr. http://192.168.1.5:8765) javi vodja špila; hitro preverjanje brez oddajanja.
+Future<bool> jeVodja(String naslov) => izvedba.jeVodja(naslov);

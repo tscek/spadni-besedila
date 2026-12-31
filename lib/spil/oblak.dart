@@ -176,9 +176,14 @@ class StreznikOblak implements StreznikVodje {
   /// Baza je pripravljena za nov špil (do takrat sporočila čakajo, da jih ponastavitev ne pobriše).
   bool _ponastavljeno = false;
 
+  /// Naslovi vodje na lokalnih omrežjih (http://ip:vrata): sledilec prek interneta jih preizkusi in
+  /// preklopi na WiFi, ko je vodja dosegljiv tam (tudi kadar omrežje ne prepusti oddajanja).
+  List<String> lan = const [];
+
   Map<String, Object?> get _vodja => {
     'ime': ime,
     'cas': {'.sv': 'timestamp'},
+    if (lan.isNotEmpty) 'lan': lan,
   };
 
   @override
@@ -268,7 +273,7 @@ class StreznikOblak implements StreznikVodje {
     } catch (_) {
       return;
     }
-    if (vrsta.isEmpty || vrsta == 'utrip') return;
+    if (vrsta.isEmpty || vrsta == 'utrip' || vrsta == 'konec') return;
     if (vrsta == 'mikser') {
       final k = _mikser(sporocilo);
       if (k == null) return;
@@ -346,6 +351,10 @@ class DvaStreznika implements StreznikVodje {
   }) async {
     void sprememba(int _) => obSpremembi(povezani.length);
     final naslov = await lokalni.zacni(baza, sprememba, obSporocilu: obSporocilu);
+    final uri = Uri.tryParse(naslov);
+    if (oblak case final StreznikOblak o when uri != null && uri.hasPort) {
+      o.lan = [for (final a in await naslovaLan()) 'http://$a:${uri.port}'];
+    }
     // Brez interneta vodja dela naprej samo na WiFi-ju.
     oblak.zacni(baza, sprememba, obSporocilu: obSporocilu).catchError((_) => '');
     return naslov;
@@ -404,8 +413,11 @@ class KanalOblak implements KanalVodje {
           .listen(
             (d) {
               final otroci = otrociDogodka(d);
-              // Vodja je končal (ali ga ni): povezava pade.
-              if (d.pot == '/' && d.podatki == null) return _napaka(StateError('Vodje ni'));
+              // Vodja je končal (ali ga ni): povezava pade. Med špilom to pomeni, da je vodja špil končal.
+              if (d.pot == '/' && d.podatki == null) {
+                if (_pripravljen.isCompleted && !_sporocila.isClosed) _sporocila.add('{"vrsta":"konec"}');
+                return _napaka(StateError('Vodje ni'));
+              }
               if (otroci.containsKey('cas') || otroci.containsKey('ime')) {
                 final cas = otroci['cas'];
                 // Prvi oglas: star oglas pomeni, da vodje že dolgo ni (ura lahko malo odstopa).
@@ -504,10 +516,12 @@ class KanalOblak implements KanalVodje {
 
 /// Vodja prek interneta, kot da bi se oglašal na WiFi-ju: ob vsakem svežem oglasu ga javi.
 /// Ob prekinitvi (npr. brez interneta) posluša znova čez [ponovno].
+/// [obLan] dobi naslove vodje na lokalnih omrežjih (za preklop na WiFi brez oddajanja).
 Stream<NajdenVodja> isciVodjoVOblaku(
   Oblak oblak,
   String kljuc, {
   Duration ponovno = const Duration(seconds: 15),
+  void Function(List<String> lan)? obLan,
 }) async* {
   while (true) {
     var ime = '';
@@ -515,6 +529,7 @@ Stream<NajdenVodja> isciVodjoVOblaku(
       await for (final d in oblak.poslusaj('spil/$kljuc/vodja')) {
         final o = otrociDogodka(d);
         if (o['ime'] is String) ime = o['ime']! as String;
+        if (o['lan'] case final List l) obLan?.call([for (final a in l) '$a']);
         final cas = o['cas'];
         if (cas is! num) continue;
         final t = DateTime.fromMillisecondsSinceEpoch(cas.toInt());

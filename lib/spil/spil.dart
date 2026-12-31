@@ -86,13 +86,19 @@ class Spil extends ChangeNotifier {
     StreznikVodje? Function()? streznik,
     Stream<NajdenVodja> Function()? iskalec,
     Oblak Function(String url)? oblak,
+    Future<bool> Function(String naslov)? preveri,
   }) : _ustvariStreznik = streznik ?? ustvariStreznik,
        _isciVodjo = iskalec ?? isciVodjo,
-       _oblak = oblak ?? OblakRtdb.new;
+       _oblak = oblak ?? OblakRtdb.new,
+       _jeVodja = preveri ?? jeVodja;
 
   final StreznikVodje? Function() _ustvariStreznik;
   final Stream<NajdenVodja> Function() _isciVodjo;
   final Oblak Function(String url) _oblak;
+  final Future<bool> Function(String naslov) _jeVodja;
+
+  /// Kako pogosto sledilec prek interneta preizkusi vodjeve naslove na WiFi-ju.
+  static Duration preverjanjeLan = const Duration(seconds: 10);
 
   /// Sledilec najprej toliko časa išče vodjo na WiFi-ju, šele nato vzame vodjo prek interneta.
   static Duration cakanjeNaWifi = const Duration(seconds: 6);
@@ -721,40 +727,77 @@ class Spil extends ChangeNotifier {
     _zacetekIskanja ??= DateTime.now();
     if (_iskanjeOblak == null && !Config.prekoVodje) {
       if (baza?.oblakSpila case final o?) {
-        _iskanjeOblak = isciVodjoVOblaku(_oblak(o.url), o.kljuc).listen(_najdenVOblaku, onError: (Object _) {});
+        _iskanjeOblak = isciVodjoVOblaku(
+          _oblak(o.url),
+          o.kljuc,
+          obLan: (l) => _lanVodje = l,
+        ).listen(_najdenVOblaku, onError: (Object _) {});
       }
     }
+    if (!Config.prekoVodje) _preverjanjeLan ??= Timer.periodic(preverjanjeLan, (_) => _preveriLan().ignore());
     _iskanje ??= _isciVodjo().listen(
-      (v) {
-        final ws = naslovWebSocket(v.naslov);
-        if (ws == null) return;
-        _zadnjiNaWifi = DateTime.now();
-        // Vodja je na WiFi-ju: sledilec prek interneta preklopi nanj (hitrejše).
-        if (vloga == VlogaSpila.sledilec && prekInterneta) {
-          najdeniVodje[ws] = v.ime;
-          sledi(ws);
-          return;
-        }
-        if (najdeniVodje[ws] != v.ime) {
-          najdeniVodje[ws] = v.ime;
-          notifyListeners();
-        }
-        if (ws == _naslovVodje) _zadnjiOglasVodje = DateTime.now();
-        // Rezervni vodja: prvi vodja je spet tu in nihče ne sledi rezervi, zato mu ta naprava spet sledi.
-        if (vloga == VlogaSpila.vodja && ws == prevzetoOd && sledilcev == 0) {
-          _predajNazaj(ws);
-          return;
-        }
-        // Samodejno samo, dokler ni povezave; z izbranim vodjo ostane povezan, tudi če se oglaša še kdo.
-        if (ws != _naslovVodje && vloga == VlogaSpila.sledilec && !povezan) sledi(ws);
-        // Vloga Auto: poveže se sama (razen z vodjo, od katerega se je član sam odklopil).
-        _autoPovezi(ws, v.ime);
-      },
+      _najdenNaWifi,
       onError: (Object e) {
         napaka = 'Iskanje vodje ne deluje: $e';
         notifyListeners();
       },
     );
+  }
+
+  /// Naslovi vodje na WiFi-ju iz oglasa v oblaku.
+  List<String> _lanVodje = const [];
+  Timer? _preverjanjeLan;
+  bool _preverjam = false;
+
+  /// Sledilec prek interneta neposredno preizkusi vodjeve naslove na WiFi-ju (ruter ali Windows oddajanja
+  /// pogosto ne prepusti) in preklopi nanj. Rezervni vodja tako najde tudi prvega vodjo, ko se vrne.
+  Future<void> _preveriLan() async {
+    if (_preverjam) return;
+    _preverjam = true;
+    try {
+      if (vloga == VlogaSpila.sledilec && prekInterneta) {
+        for (final a in _lanVodje) {
+          if (!await _jeVodja(a)) continue;
+          if (vloga == VlogaSpila.sledilec && prekInterneta) {
+            _najdenNaWifi((naslov: a, ime: najdeniVodje[_naslovVodje] ?? ''));
+          }
+          return;
+        }
+      } else if (vloga == VlogaSpila.vodja && sledilcev == 0) {
+        if (prevzetoOd case final p? when !jeOblak(p) && await _jeVodja('http://${p.host}:${p.port}')) {
+          if (vloga == VlogaSpila.vodja && prevzetoOd == p && sledilcev == 0) await _predajNazaj(p);
+        }
+      }
+    } finally {
+      _preverjam = false;
+    }
+  }
+
+  /// Vodja na WiFi-ju (oddajanje ali neposreden preizkus naslova).
+  void _najdenNaWifi(NajdenVodja v) {
+    final ws = naslovWebSocket(v.naslov);
+    if (ws == null) return;
+    _zadnjiNaWifi = DateTime.now();
+    // Vodja je na WiFi-ju: sledilec prek interneta preklopi nanj (hitrejše).
+    if (vloga == VlogaSpila.sledilec && prekInterneta) {
+      najdeniVodje[ws] = v.ime;
+      sledi(ws);
+      return;
+    }
+    if (najdeniVodje[ws] != v.ime) {
+      najdeniVodje[ws] = v.ime;
+      notifyListeners();
+    }
+    if (ws == _naslovVodje) _zadnjiOglasVodje = DateTime.now();
+    // Rezervni vodja: prvi vodja je spet tu in nihče ne sledi rezervi, zato mu ta naprava spet sledi.
+    if (vloga == VlogaSpila.vodja && ws == prevzetoOd && sledilcev == 0) {
+      _predajNazaj(ws);
+      return;
+    }
+    // Samodejno samo, dokler ni povezave; z izbranim vodjo ostane povezan, tudi če se oglaša še kdo.
+    if (ws != _naslovVodje && vloga == VlogaSpila.sledilec && !povezan) sledi(ws);
+    // Vloga Auto: poveže se sama (razen z vodjo, od katerega se je član sam odklopil).
+    _autoPovezi(ws, v.ime);
   }
 
   StreamSubscription<NajdenVodja>? _iskanjeOblak;
@@ -781,6 +824,9 @@ class Spil extends ChangeNotifier {
   static Duration cakanjeRezerve = const Duration(seconds: 10);
   Timer? _rezerva;
   bool _bilPovezan = false;
+
+  /// Vodja je poslal »konec« (sam je končal špil); velja do naslednje povezave.
+  bool _vodjaKoncal = false;
   DateTime? _zadnjiOglasVodje;
 
   /// Naslov vodje, od katerega je ta naprava (rezerva) prevzela vodenje.
@@ -869,6 +915,7 @@ class Spil extends ChangeNotifier {
           }
         });
         povezan = true;
+        _vodjaKoncal = false;
         prekinjeno = false;
         napaka = null;
         // Gumba runde in pavze gresta vodji, ta pa časovnik pošlje vsem.
@@ -896,6 +943,11 @@ class Spil extends ChangeNotifier {
           final j = jsonDecode(m as String) as Map<String, dynamic>;
           if (j['vrsta'] == 'utrip') {
             _vodjaUtripa = true;
+          } else if (j['vrsta'] == 'konec') {
+            // Vodja je špil končal sam: rezervni vodja ne prevzame, Auto se takoj vrne na iskanje.
+            _vodjaKoncal = true;
+            _rezerva?.cancel();
+            _rezerva = null;
           } else if (j['vrsta'] == 'preizkus') {
             _posljiPorocilo().ignore();
           } else if (j['vrsta'] == 'stanje') {
@@ -979,8 +1031,15 @@ class Spil extends ChangeNotifier {
       // Prek interneta redkeje (vsak poskus je nov prenos iz baze).
       _ponovnaPovezava = Timer(Duration(seconds: prekInterneta ? 5 : 1), _povezi);
     }
-    if (_auto && vloga == VlogaSpila.sledilec) _autoKonec ??= Timer(cakanjeAuto, _autoIzgubljen);
-    if (vloga == VlogaSpila.sledilec && _bilPovezan && _jeRezerva) {
+    if (_auto && vloga == VlogaSpila.sledilec) {
+      if (_vodjaKoncal) {
+        _autoKonec?.cancel();
+        _autoKonec = Timer(Duration.zero, _autoIzgubljen);
+      } else {
+        _autoKonec ??= Timer(cakanjeAuto, _autoIzgubljen);
+      }
+    }
+    if (vloga == VlogaSpila.sledilec && _bilPovezan && _jeRezerva && !_vodjaKoncal) {
       _rezerva ??= Timer(cakanjeRezerve, () => _prevzemi().ignore());
     }
   }
@@ -1010,6 +1069,12 @@ class Spil extends ChangeNotifier {
 
   /// [rocno]: član je sam prekinil (v Auto se s temi vodji do ponovnega zagona ne poveže več sam).
   Future<void> ustavi({bool rocno = true}) async {
+    // Vodja sam konča špil: sledilci to izvejo (rezervni vodja ne prevzame) in ta naprava ne išče drugega vodje.
+    final koncalVodenje = rocno && vloga == VlogaSpila.vodja && prevzetoOd == null;
+    if (koncalVodenje && _streznik != null) {
+      _streznik!.poslji('{"vrsta":"konec"}');
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
     if (_auto && rocno) _zavrnjeni.addAll([?_naslovVodje, ...najdeniVodje.keys]);
     _auto = false;
     _autoKonec?.cancel();
@@ -1018,6 +1083,9 @@ class Spil extends ChangeNotifier {
     _iskanje = null;
     await _iskanjeOblak?.cancel();
     _iskanjeOblak = null;
+    _preverjanjeLan?.cancel();
+    _preverjanjeLan = null;
+    _lanVodje = const [];
     _zacetekIskanja = null;
     najdeniVodje.clear();
     // Kopija vodjevega seznamčka ne velja več.
@@ -1049,8 +1117,8 @@ class Spil extends ChangeNotifier {
     pomikamVsem = false;
     pomik.value = null;
     notifyListeners();
-    // Vloga Auto: po koncu špila spet posluša, ali je kje vodja.
-    if (ponujaj) _poslusajVodje();
+    // Vloga Auto: po koncu špila spet posluša, ali je kje vodja (vodja, ki je sam končal, ne).
+    if (ponujaj && !koncalVodenje) _poslusajVodje();
   }
 }
 

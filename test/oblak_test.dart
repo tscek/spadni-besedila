@@ -268,6 +268,39 @@ void main() {
     await _pocakaj(() => naprava.povezan && naprava.prekInterneta);
   });
 
+  test('sledilec prek interneta preizkusi vodjeve naslove na WiFi-ju iz oglasa in preklopi nanje', () async {
+    final baza = await _baza();
+    final oblak = _Oblak();
+    final preverjanje = Spil.preverjanjeLan;
+    Spil.preverjanjeLan = const Duration(milliseconds: 100);
+    final preverjeni = <String>[];
+    final vodja = Spil(streznik: _Prazen.new, iskalec: () => const Stream.empty(), oblak: (_) => oblak);
+    final naprava = Spil(
+      iskalec: () => const Stream.empty(),
+      oblak: (_) => oblak,
+      preveri: (a) async {
+        preverjeni.add(a);
+        return a == 'http://10.0.0.7:8765';
+      },
+    )..baza = baza;
+    addTearDown(() async {
+      Spil.preverjanjeLan = preverjanje;
+      await naprava.ustavi();
+      await vodja.ustavi();
+    });
+    await vodja.zacniVoditi(baza);
+    naprava.samodejnoSledi(zadnji: naslovOblaka(_kljuc));
+    await _pocakaj(() => naprava.povezan && naprava.prekInterneta);
+    await oblak.postavi('spil/$_kljuc/vodja', {
+      'ime': 'Tomaž',
+      'cas': {'.sv': 'timestamp'},
+      'lan': ['http://10.0.0.8:8765', 'http://10.0.0.7:8765'],
+    });
+    await _pocakaj(() => !naprava.prekInterneta);
+    expect(preverjeni, containsAll(['http://10.0.0.8:8765', 'http://10.0.0.7:8765']));
+    expect(naprava.vloga, VlogaSpila.sledilec);
+  });
+
   test('glavno stikalo: izklop pusti napravo samo z vrsto; ob povezavi vpraša, katera vrsta velja', () async {
     final baza = await _baza();
     final oblak = _Oblak();

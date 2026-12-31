@@ -94,7 +94,8 @@ void main() {
     rezerva.sledi(Uri.parse('ws://127.0.0.1:${Config.vrataVodje}/ws'));
     await _pocakaj(() => rezerva.povezan && rezerva.naslednje.length == 1 && rezerva.stanje?.pesem == 'a');
 
-    await vodja.ustavi();
+    // Izpad (ne ročni konec): vodja sledilcem ne pošlje »konec«.
+    await vodja.ustavi(rocno: false);
     for (var i = 0; i < 100 && rezerva.vloga != VlogaSpila.vodja; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
@@ -102,6 +103,31 @@ void main() {
     expect(rezerva.naslednje.single.pesem, 'a');
     expect(rezerva.stanje?.pesem, 'a');
     expect(rezerva.prevzetoOd, isNotNull);
+  });
+
+  test('vodja sam konča špil: rezervni vodja ne prevzame, se poveže, ko vodja spet začne', () async {
+    final baza = await _baza();
+    final vodja = Spil();
+    final rezerva = Spil(iskalec: () => const Stream.empty())..baza = baza;
+    Nastavitve.aplikacija.rezervniVodja = true;
+    Spil.cakanjeRezerve = const Duration(milliseconds: 300);
+    addTearDown(() async {
+      Nastavitve.aplikacija.rezervniVodja = false;
+      Spil.cakanjeRezerve = const Duration(seconds: 10);
+      await rezerva.ustavi();
+      await vodja.ustavi();
+    });
+    await vodja.zacniVoditi(baza);
+    rezerva.sledi(Uri.parse('ws://127.0.0.1:${Config.vrataVodje}/ws'));
+    await _pocakaj(() => rezerva.povezan);
+    await vodja.ustavi();
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    expect(rezerva.vloga, VlogaSpila.sledilec);
+    expect(rezerva.povezan, isFalse);
+    // Vodja spet vodi: sledilec se sam poveže znova.
+    await vodja.zacniVoditi(baza);
+    await _pocakaj(() => rezerva.povezan);
+    expect(rezerva.vloga, VlogaSpila.sledilec);
   });
 
   test('utrip: sledilec, ki od vodje nekaj sekund ne dobi ničesar, se sam poveže znova', () async {
