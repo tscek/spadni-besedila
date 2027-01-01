@@ -41,6 +41,8 @@ import 'zasloni/mikser_nastavitve.dart' show MikserNastavitveZaslon;
 import 'zasloni/midi_zaslon.dart' show MidiNastavitveZaslon;
 import 'zasloni/pika_spila.dart';
 import 'tempo/poslusanje_tempa.dart';
+import 'luci/obraz_gobo.dart';
+import 'zasloni/obraz_gobo_zaslon.dart' show ObrazGoboVrstica;
 
 Future<void> main(List<String> argumenti) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -92,6 +94,13 @@ Future<void> main(List<String> argumenti) async {
   Mikser.aplikacija.smeNeposredno = () =>
       !Config.prekoVodje && (spil.vloga != VlogaSpila.sledilec || Nastavitve.aplikacija.mikserTu);
   Midi.aplikacija.xr = (zapis, samodejno) {
+    if (zapis.toUpperCase().startsWith('LUCI OBRAZ')) {
+      // Gobo z obrazom: makro »LUCI obraz L|D|stop« (naprava s kamero na špilu).
+      ZvokSpila.aplikacija.obraz(
+        zapis.substring(10).trim().toUpperCase() == 'STOP' ? 'stop' : zapis.substring(10).trim().toUpperCase(),
+      );
+      return;
+    }
     if (zapis.toUpperCase().startsWith('GLASBA ')) {
       Glasba.aplikacija.izvediZapis(zapis, samodejno: samodejno);
       return;
@@ -113,6 +122,14 @@ Future<void> main(List<String> argumenti) async {
     ..tempoZvoka = (() => PoslusanjeTempa.aplikacija.bpm)
     ..namigTempa = ((bpm) => PoslusanjeTempa.aplikacija.namig = bpm);
   PoslusanjeTempa.aplikacija.uskladi().ignore();
+  // Gobo z obrazom: ukaz z nožnega stikala ali makra gre na napravo s kamero; preset luči ga izklopi.
+  ObrazGobo.aplikacija.knjiznica = () => baza.midi;
+  ZvokSpila.aplikacija.obrazTu = (kaj) => ObrazGobo.aplikacija.ukaz(kaj).ignore();
+  Midi.aplikacija
+    ..obraz = ZvokSpila.aplikacija.obraz
+    ..obPresetuLuci = () {
+      if (ZvokSpila.aplikacija.obrazVklopljen) ZvokSpila.aplikacija.obraz('stop');
+    };
   // Dolg pritisk na gumb zgoraj odpre njegove nastavitve.
   NastavitveGumbov.odpri = (context, kaj) {
     final api = prijava.prijavljen ? Api(prijava.zeton) : null;
@@ -472,6 +489,7 @@ class SpadniBesedila extends StatelessWidget {
           const Positioned.fill(child: IntercomOkvir()),
           // Stanje špila, ko gumb Špil ni viden (skrit levo v vrstici ali na zaslonu brez njega).
           Positioned(left: 0, top: 0, child: PikaSpila(spil: spil)),
+          const Positioned(left: 0, right: 0, bottom: 0, child: Center(child: ObrazGoboVrstica())),
         ],
       ),
       themeMode: switch (Nastavitve.aplikacija.tema) {

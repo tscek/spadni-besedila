@@ -24,6 +24,8 @@ import 'glasba_nastavitve.dart';
 import 'mikser_nastavitve.dart';
 import 'tipkovnica_zaslon.dart';
 import 'nadzorna_plosca.dart' show NadzornaNastavitveZaslon;
+import '../luci/obraz_gobo.dart' show ObrazGobo;
+import 'obraz_gobo_zaslon.dart';
 
 /// Ena nastavitev: besedilo za iskanje in gradnja vrstice (ali več vrstic).
 typedef _Postavka = ({String iskanje, List<Widget> Function(BuildContext context) vrstice});
@@ -718,6 +720,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
               const NastavitveGovora(),
             ],
           ),
+          if (ObrazGobo.mogoce) _p('Gobo z obrazom kamera luči glava', (c) => [const NastavitveObrazGobo()]),
           if (admin) _p('Tyros MIDI kanal banka', (c) => [_Tyros(baza: baza, api: Api(prijava.zeton))]),
           _p(
             'Nožno stikalo MIDI pedal učenje signal dejanje nazadnje prejeto poslano intercom špilej pavza',

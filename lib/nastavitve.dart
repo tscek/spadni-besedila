@@ -344,6 +344,12 @@ class Nastavitve extends ChangeNotifier {
   /// Kanal vhoda: 0 levi, 1 desni, 2 oba.
   int tempoKanal = 0;
 
+  /// Ta naprava (kamera) vodi gobo luč z obrazom, ko pride ukaz »LUCI obraz L/D«.
+  bool kameraGobo = false;
+
+  /// Obrni levo-desno (kamera gleda proti tebi, luč pa od odra).
+  bool goboObrniX = false;
+
   /// Ta naprava (če ji administrator dovoli) odpre pesem vsem; izklopljeno = pesmi odpira le zase.
   bool posiljamObracanje = true;
 
@@ -638,6 +644,8 @@ class Nastavitve extends ChangeNotifier {
     tempoVhod = p.getString('tempo_vhod') ?? '';
     tempoVhodIme = p.getString('tempo_vhod_ime') ?? '';
     tempoKanal = (p.getInt('tempo_kanal') ?? 0).clamp(0, 2);
+    kameraGobo = p.getBool('kamera_gobo') ?? false;
+    goboObrniX = p.getBool('gobo_obrni_x') ?? false;
     posiljamObracanje = p.getBool(_posiljam) ?? d.posiljamObracanje;
     sprejemamObracanje = p.getBool(_sprejemam) ?? d.sprejemamObracanje;
     rezervniVodja = p.getBool(_rezerva) ?? d.rezervniVodja;
@@ -942,6 +950,16 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviRezervnegaVodjo(bool v) {
     rezervniVodja = v;
     return _shrani((p) => p.setBool(_rezerva, v));
+  }
+
+  Future<void> nastaviKameroGobo(bool v) {
+    kameraGobo = v;
+    return _shrani((p) => p.setBool('kamera_gobo', v));
+  }
+
+  Future<void> nastaviGoboObrniX(bool v) {
+    goboObrniX = v;
+    return _shrani((p) => p.setBool('gobo_obrni_x', v));
   }
 
   Future<void> nastaviTempoIzZvoka(bool v) {

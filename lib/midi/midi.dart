@@ -251,6 +251,12 @@ class Midi extends ChangeNotifier {
   bool get taktTece => _taktUra != null;
 
   /// Začne pošiljati takt v tempu pesmi (če je vklopljen in ima pesem tempo).
+  /// Gobo z obrazom: 'L', 'D' ali 'stop' (gre na napravo s kamero); poveže main.
+  void Function(String kaj)? obraz;
+
+  /// Ta naprava je poslala preset luči (gobo z obrazom se takrat izklopi).
+  void Function()? obPresetuLuci;
+
   /// Tempo iz zvoka (AUX), če je v nastavitvah izbran namesto tempa pesmi; poveže main.
   bool Function() tempoIzZvoka = () => false;
   double? Function() tempoZvoka = () => null;
@@ -495,6 +501,14 @@ class Midi extends ChangeNotifier {
         default:
       }
     }
+    if (d == DejanjeMidi.obrazLevi || d == DejanjeMidi.obrazDesni || d == DejanjeMidi.obrazIzklop) {
+      obraz?.call(switch (d) {
+        DejanjeMidi.obrazLevi => 'L',
+        DejanjeMidi.obrazDesni => 'D',
+        _ => 'stop',
+      });
+      return obraz != null;
+    }
     if ((d == DejanjeMidi.spilej || d == DejanjeMidi.pavza) && runda != null) {
       runda!(d == DejanjeMidi.pavza);
       return true;
@@ -568,6 +582,7 @@ class Midi extends ChangeNotifier {
         }
       }
       luci.zabelezi(u);
+      if (ShranjeneLuci.jePreset(u)) obPresetuLuci?.call();
       _zapisi(u, knjiznica, [for (final n in cilji) n.ime]);
       // Majhen presledek, da naprave Bluetooth ne izgubijo ukazov.
       await Future<void>.delayed(const Duration(milliseconds: 10));

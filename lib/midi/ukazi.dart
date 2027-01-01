@@ -466,7 +466,10 @@ enum DejanjeMidi {
   spilej('ŠPILEJ!!'),
   pavza('PAVZA'),
   glasbaPreklopi('Glasba ▶/❚❚'),
-  glasbaNaslednja('Glasba: naslednja pesem');
+  glasbaNaslednja('Glasba: naslednja pesem'),
+  obrazLevi('Gobo z obrazom: levi gobo'),
+  obrazDesni('Gobo z obrazom: desni gobo'),
+  obrazIzklop('Gobo z obrazom: izklop');
 
   const DejanjeMidi(this.oznaka, [this.gumb = 0, this.fx = 0]);
   final String oznaka;

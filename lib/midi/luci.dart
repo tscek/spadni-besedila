@@ -27,6 +27,14 @@ class ShranjeneLuci {
     return null;
   }
 
+  /// Ukaz, ki zažene preset luči (ali ustavi vse).
+  static bool jePreset(PoslaniUkaz p) =>
+      p.ukaz.xr == null &&
+      p.ukaz.kanal == kanal &&
+      p.ukaz.vrsta == VrstaUkaza.cc &&
+      p.ukaz.vrednost > 0 &&
+      _ugasneRocno(p.ukaz.stevilka);
+
   /// CC, ki zažene preset ali ustavi vse (ročne barve se takrat ugasnejo).
   static bool _ugasneRocno(int cc) =>
       cc == 1 || cc == ccUgasniRocno || (cc >= 30 && cc <= 41) || (cc >= 70 && cc <= 117);

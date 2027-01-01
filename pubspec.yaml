@@ -61,6 +61,8 @@ dependencies:
   youtube_player_iframe: ^6.0.2
   window_manager: ^0.5.1
   flutter_webrtc: ^1.8.0
+  camera: ^0.12.2
+  google_mlkit_face_detection: ^1.0.3
 
 dev_dependencies:
   flutter_test:

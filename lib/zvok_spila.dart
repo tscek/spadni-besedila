@@ -169,6 +169,23 @@ class ZvokSpila extends ChangeNotifier {
     }
   }
 
+  /// Gobo z obrazom na napravi s kamero (nastavi main).
+  void Function(String kaj)? obrazTu;
+
+  /// Ali je bil zadnji ukaz za obraz vklop (da preset luči pošlje izklop samo takrat).
+  bool obrazVklopljen = false;
+
+  /// Ukaz za gobo z obrazom ('L', 'D', 'stop') dobi vsaka naprava na špilu; izvede ga tista s kamero.
+  void obraz(String kaj) {
+    obrazVklopljen = kaj != 'stop';
+    obrazTu?.call(kaj);
+    if (vodji case final f?) {
+      f({'akcija': 'obraz', 'kaj': kaj});
+    } else {
+      vsem?.call({'vrsta': 'zvokUkaz', 'akcija': 'obraz', 'kaj': kaj});
+    }
+  }
+
   /// Pesem, katere uvod igra na tej ali drugi napravi.
   String? get uvod => Predvajanje.uvodi.igra ?? _drugUvod;
 
@@ -315,6 +332,11 @@ class ZvokSpila extends ChangeNotifier {
       return;
     }
     switch (u['akcija']) {
+      case 'obraz':
+        final kaj = u['kaj']?.toString() ?? 'stop';
+        obrazVklopljen = kaj != 'stop';
+        obrazTu?.call(kaj);
+        vsem?.call({'vrsta': 'zvokUkaz', 'akcija': 'obraz', 'kaj': kaj});
       case 'uho':
         await _uho(u['v'] == true);
       case 'playback':
@@ -340,6 +362,12 @@ class ZvokSpila extends ChangeNotifier {
   /// Sledilec: sporočilo vodje.
   Future<void> odVodje(Map<String, dynamic> j) async {
     if (j['vrsta'] == 'zvokUkaz') {
+      if (j['akcija'] == 'obraz') {
+        final kaj = j['kaj']?.toString() ?? 'stop';
+        obrazVklopljen = kaj != 'stop';
+        obrazTu?.call(kaj);
+        return;
+      }
       if (j['akcija'] == 'playback' && Nastavitve.aplikacija.predvajajPlayback) {
         await predvajajTu?.call(j['pesem']?.toString() ?? '');
       }
