@@ -17,6 +17,7 @@ import 'nastavitve_zaslon.dart' show IzbiraBarve;
 import 'sestavi_glasbo.dart';
 import 'sestavi_xr.dart';
 import 'urejanje_pesmi.dart';
+import 'tempo_nastavitve.dart';
 
 /// Barva gumba MIDI po imenu iz baze (prazno: privzeta).
 ButtonStyle? barvaGumba(String barva) {
@@ -438,6 +439,7 @@ class MidiNastavitveZaslon extends StatelessWidget {
           onChanged: (v) => midi.nastaviTakt(t.kopija(nacin: v)),
         ),
       ),
+      if (t.nacin != NacinTakta.izklop) const VirTempa(),
       if (t.nacin == NacinTakta.ukaz) ...[
         ListTile(
           title: const Text('Ukaz na dobo'),

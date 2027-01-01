@@ -251,24 +251,41 @@ class Midi extends ChangeNotifier {
   bool get taktTece => _taktUra != null;
 
   /// Začne pošiljati takt v tempu pesmi (če je vklopljen in ima pesem tempo).
+  /// Tempo iz zvoka (AUX), če je v nastavitvah izbran namesto tempa pesmi; poveže main.
+  bool Function() tempoIzZvoka = () => false;
+  double? Function() tempoZvoka = () => null;
+
+  /// Tempo pesmi ob odprtju (zaznava tempa se prepogne k njemu).
+  void Function(num? bpm)? namigTempa;
+
   void zacniTakt(Pesem p, KnjiznicaMidi k, {@visibleForTesting DateTime Function()? ura}) {
     ustaviTakt();
     final t = takt;
-    final bpm = tempoPesmi(p);
-    if (t.nacin == NacinTakta.izklop || bpm == null || !vklopljen || prekoVodje != null) return;
+    final bpmPesmi = tempoPesmi(p);
+    final izZvoka = tempoIzZvoka();
+    namigTempa?.call(bpmPesmi);
+    if (t.nacin == NacinTakta.izklop || (bpmPesmi == null && !izZvoka) || !vklopljen || prekoVodje != null) return;
     final ukazi = t.nacin == NacinTakta.ukaz ? k.razsiri(t.ukaz) : const <PoslaniUkaz>[];
     if (t.nacin == NacinTakta.ukaz && ukazi.isEmpty) return;
-    final razmik = t.razmik(bpm);
+    // Tempo se bere ob vsakem sporočilu: iz zvoka se lahko med pesmijo spreminja.
+    num? bpmZdaj() => (izZvoka ? tempoZvoka() : null) ?? bpmPesmi;
     final vseh = t.sporocil();
     final zdaj = ura ?? DateTime.now;
     final zacetek = zdaj();
     var poslanih = 0;
+    double? naslednje; // mikrosekunde od začetka
     void korak() {
-      final pretekel = zdaj().difference(zacetek).inMicroseconds;
-      final na = (pretekel / razmik).floor();
+      final bpm = bpmZdaj();
+      final pretekel = zdaj().difference(zacetek).inMicroseconds.toDouble();
+      if (bpm == null) {
+        naslednje = null; // še ni tempa (zvok molči): počaka
+        return;
+      }
+      final razmik = t.razmik(bpm);
+      naslednje ??= pretekel;
       // Zamujena sporočila (npr. zaspala aplikacija) preskoči, da ne pridejo v kupu.
-      if (na > poslanih + 1) poslanih = na;
-      while (poslanih <= na) {
+      if (pretekel - naslednje! > razmik) naslednje = pretekel - razmik;
+      while (naslednje! <= pretekel + 1) {
         if (t.nacin == NacinTakta.clock) {
           posljiSurovo(const [0xF8], t.izhod.isEmpty ? privzetiIzhod : t.izhod);
         } else {
@@ -278,6 +295,7 @@ class Midi extends ChangeNotifier {
           aktivnostIzhoda.value++;
         }
         poslanih++;
+        naslednje = naslednje! + razmik;
         if (vseh != null && poslanih >= vseh) {
           ustaviTakt();
           return;

@@ -40,6 +40,7 @@ import 'zasloni/efekti_zaslon.dart' show EfektiZaslon;
 import 'zasloni/mikser_nastavitve.dart' show MikserNastavitveZaslon;
 import 'zasloni/midi_zaslon.dart' show MidiNastavitveZaslon;
 import 'zasloni/pika_spila.dart';
+import 'tempo/poslusanje_tempa.dart';
 
 Future<void> main(List<String> argumenti) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -106,6 +107,12 @@ Future<void> main(List<String> argumenti) async {
     Mikser.aplikacija.izvediZapis(zapis, samodejno: samodejno);
   };
   MikserOkno.jeAdmin = () => baza.jeAdministrator;
+  // Tempo iz zvoka (AUX prek USB) za takt MIDI, če je izbran v nastavitvah MIDI.
+  Midi.aplikacija
+    ..tempoIzZvoka = (() => Nastavitve.aplikacija.tempoIzZvoka)
+    ..tempoZvoka = (() => PoslusanjeTempa.aplikacija.bpm)
+    ..namigTempa = ((bpm) => PoslusanjeTempa.aplikacija.namig = bpm);
+  PoslusanjeTempa.aplikacija.uskladi().ignore();
   // Dolg pritisk na gumb zgoraj odpre njegove nastavitve.
   NastavitveGumbov.odpri = (context, kaj) {
     final api = prijava.prijavljen ? Api(prijava.zeton) : null;

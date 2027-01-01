@@ -334,6 +334,16 @@ class Nastavitve extends ChangeNotifier {
   /// Ob odprtju pesmi (tudi ob obratu na špilu) se nad besedilom odpre nadzorna plošča.
   bool nadzornaObPesmi = false;
 
+  /// Takt (MIDI clock ali ukaz na dobo) v tempu, zaznanem iz zvoka (AUX prek USB), namesto tempa pesmi.
+  bool tempoIzZvoka = false;
+
+  /// Zvočni vhod za tempo (id naprave, prazno = privzeti) in njegovo ime.
+  String tempoVhod = '';
+  String tempoVhodIme = '';
+
+  /// Kanal vhoda: 0 levi, 1 desni, 2 oba.
+  int tempoKanal = 0;
+
   /// Ta naprava (če ji administrator dovoli) odpre pesem vsem; izklopljeno = pesmi odpira le zase.
   bool posiljamObracanje = true;
 
@@ -624,6 +634,10 @@ class Nastavitve extends ChangeNotifier {
     barvaTeme = (p.getInt(_barvaTeme) ?? 0).clamp(0, barveTeme.length - 1);
     samodejnoSledenje = p.getBool(_sledenje) ?? d.samodejnoSledenje;
     nadzornaObPesmi = p.getBool(_nadzornaObPesmi) ?? d.nadzornaObPesmi;
+    tempoIzZvoka = p.getBool('tempo_zvok') ?? false;
+    tempoVhod = p.getString('tempo_vhod') ?? '';
+    tempoVhodIme = p.getString('tempo_vhod_ime') ?? '';
+    tempoKanal = (p.getInt('tempo_kanal') ?? 0).clamp(0, 2);
     posiljamObracanje = p.getBool(_posiljam) ?? d.posiljamObracanje;
     sprejemamObracanje = p.getBool(_sprejemam) ?? d.sprejemamObracanje;
     rezervniVodja = p.getBool(_rezerva) ?? d.rezervniVodja;
@@ -928,6 +942,23 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviRezervnegaVodjo(bool v) {
     rezervniVodja = v;
     return _shrani((p) => p.setBool(_rezerva, v));
+  }
+
+  Future<void> nastaviTempoIzZvoka(bool v) {
+    tempoIzZvoka = v;
+    return _shrani((p) => p.setBool('tempo_zvok', v));
+  }
+
+  Future<void> nastaviTempoVhod(String id, String ime, int kanal) {
+    tempoVhod = id;
+    tempoVhodIme = ime;
+    tempoKanal = kanal.clamp(0, 2);
+    return _shrani(
+      (p) => p
+        ..setString('tempo_vhod', id)
+        ..setString('tempo_vhod_ime', ime)
+        ..setInt('tempo_kanal', tempoKanal),
+    );
   }
 
   Future<void> nastaviNadzornoObPesmi(bool v) {

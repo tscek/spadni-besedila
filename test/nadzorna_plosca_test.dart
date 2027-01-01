@@ -163,7 +163,11 @@ void main() {
       ..zacetek = DateTime.now().subtract(const Duration(minutes: 30));
     spil.prikazujem(const StanjeSpila(pesem: 'a'));
     spil.dodajNaslednjo(const Naslednja(pesem: 'b'));
-    await t.pumpWidget(MaterialApp(home: NadzornaPlosca(spil: spil, baza: baza!)));
+    await t.pumpWidget(
+      MaterialApp(
+        home: NadzornaPlosca(spil: spil, baza: baza!),
+      ),
+    );
     await t.pump();
     expect(t.takeException(), isNull);
     expect(find.byKey(const ValueKey('nadzorna-spilej')), findsNothing);

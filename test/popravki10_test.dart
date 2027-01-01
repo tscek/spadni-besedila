@@ -106,6 +106,28 @@ void main() {
     });
   });
 
+  test('tempo iz zvoka: takt sledi zaznanemu tempu, dokler ga ni, velja tempo pesmi', () async {
+    final (m, prenos) = await midi();
+    await m.nastaviTakt(const NastavitveTakta(nacin: NacinTakta.ukaz, ukaz: 'CC 5 10 127', udarcev: 0));
+    double? zaznan;
+    num? namig;
+    m
+      ..tempoIzZvoka = (() => true)
+      ..tempoZvoka = (() => zaznan)
+      ..namigTempa = ((b) => namig = b);
+    fakeAsync((f) {
+      final z = DateTime(2026);
+      m.zacniTakt(pesem, KnjiznicaMidi(), ura: () => z.add(f.elapsed));
+      expect(namig, 120);
+      f.elapse(const Duration(milliseconds: 1900)); // 120 BPM: 0; 0,5; 1; 1,5
+      expect(prenos.poslano.length, 4);
+      zaznan = 60; // zaznan počasnejši tempo: doba 1 s
+      f.elapse(const Duration(milliseconds: 3000)); // 2,0 … 4,9 s: 2, 3, 4
+      expect(prenos.poslano.length, 7);
+      m.ustaviTakt();
+    });
+  });
+
   test('brez Uvodov gre ob odprtju vse razen MIDI za uvod', () {
     final k = KnjiznicaMidi();
     final p = Pesem.izVrstice({'ID': 'u', 'MIDI ob odprtju': 'PC 1 1', 'MIDI za uvod': 'CC 9 12 127'});
