@@ -452,6 +452,11 @@ enum DejanjeMidi {
   fx8('FX gumb 8', 0, 8),
   fxUstavi('FX: ustavi vse'),
   intercom('Intercom vklop/izklop'),
+  intercomDrzi('Intercom: drži za govor (pritisk vklopi, spust izklopi)'),
+  intercomVklop('Intercom vklop'),
+  intercomIzklop('Intercom izklop'),
+  spilej('ŠPILEJ!!'),
+  pavza('PAVZA'),
   glasbaPreklopi('Glasba ▶/❚❚'),
   glasbaNaslednja('Glasba: naslednja pesem');
 
@@ -463,6 +468,20 @@ enum DejanjeMidi {
 
   /// Zaporedna številka gumba na trenutni pesmi (1 je prvi z leve), 0 pri ostalih dejanjih.
   final int gumb;
+}
+
+/// Spuščena tipka ali pedal (Note Off, nota s hitrostjo 0, CC z vrednostjo 0) kot isti zapis kot sprožilec,
+/// npr. "CC 1 64"; za dejanja, ki ob spustu naredijo drugo (intercom: drži za govor). Sicer null.
+String? spustIz(List<int> b) {
+  if (b.length < 3) return null;
+  final vrsta = b[0] & 0xF0;
+  final kanal = (b[0] & 0x0F) + 1;
+  return switch (vrsta) {
+    0x80 => 'Nota $kanal ${b[1]}',
+    0x90 when b[2] == 0 => 'Nota $kanal ${b[1]}',
+    0xB0 when b[2] == 0 => 'CC $kanal ${b[1]}',
+    _ => null,
+  };
 }
 
 /// Prejeti ukaz kot sprožilec brez vrednosti, npr. "CC 1 64", "Nota 10 20", "PC 1 3".

@@ -29,6 +29,7 @@ import 'risbe.dart';
 import 'runda.dart';
 import 'snemanje.dart';
 import 'tipkovnica.dart';
+import 'zasloni/orodja.dart' show sproziRundo;
 import 'govor/govor.dart';
 import 'zasloni/mikser_okno.dart';
 import 'zasloni/seznam_zaslon.dart';
@@ -108,6 +109,7 @@ Future<void> main(List<String> argumenti) async {
     ..intercomZapis = (() => baza.mojeNastavitve[Mikser.kljucIntercoma] ?? Nastavitve.aplikacija.intercomUkazi)
     ..razsiriXr = ((z) => [for (final u in baza.midi.razsiri(z)) ?u.ukaz.xr].join('; '));
   Midi.aplikacija.intercom = Mikser.aplikacija.intercom;
+  Midi.aplikacija.runda = (pavzo) => sproziRundo(baza, pavzo);
   // Merilniki signala samo, ko je okno mešalke odprto.
   MikserPrikaz.odprt.addListener(() => Mikser.aplikacija.merilniki(MikserPrikaz.odprt.value));
   // Glasba med pavzami (predvaja računalnik).

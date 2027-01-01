@@ -181,37 +181,14 @@ class MidiNastavitveZaslon extends StatelessWidget {
                 for (final izhod in baza.midi.izhodi) _izhod(midi, izhod, imenaNaprav),
                 const Divider(),
                 ListTile(
-                  title: Text('Nožno stikalo (MIDI vhod)', style: tema.textTheme.titleMedium),
-                  subtitle: Text(
-                    'Pritisni Nauči stikalo in nato stikalo (ali signal vpiši ročno), nato izberi, kaj naredi. '
-                    'Nazadnje prejeto: ${midi.zadnjePrejeto ?? 'še nič'}',
-                  ),
+                  key: const ValueKey('midi-na-stikalo'),
+                  leading: const Icon(Icons.touch_app),
+                  title: const Text('Nožno stikalo'),
+                  subtitle: const Text('Je v Nastavitve → Geste, tipke in nožno stikalo'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () =>
+                      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NoznoStikaloZaslon(baza: baza))),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(
-                    spacing: 8,
-                    children: [
-                      FilledButton.tonalIcon(
-                        key: const ValueKey('nauci-stikalo'),
-                        icon: Icon(midi.ucimStikalo ? Icons.close : Icons.touch_app),
-                        label: Text(midi.ucimStikalo ? 'Prekliči (pritisni stikalo …)' : 'Nauči stikalo'),
-                        onPressed: () => midi.uciStikalo(!midi.ucimStikalo),
-                      ),
-                      OutlinedButton.icon(
-                        key: const ValueKey('vpisi-stikalo'),
-                        icon: const Icon(Icons.edit),
-                        label: const Text('Vpiši ročno'),
-                        onPressed: () async {
-                          final s = await _vpisiStikalo(context);
-                          if (s != null) await midi.nastaviStikalo(s, midi.stikala[s]);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                if (midi.stikala.isEmpty) const ListTile(title: Text('Ni še nobenega stikala.')),
-                for (final s in midi.stikala.keys.toList()) _stikalo(context, midi, s),
               ],
               const Divider(),
               ListTile(title: Text('Nazadnje poslano', style: tema.textTheme.titleMedium)),
@@ -482,7 +459,7 @@ class MidiNastavitveZaslon extends StatelessWidget {
     onChanged: (da) => midi.povezi(n, da),
   );
 
-  Widget _stikalo(BuildContext context, Midi midi, String s) {
+  Widget stikalo(BuildContext context, Midi midi, String s) {
     final d = midi.stikala[s];
     final tema = Theme.of(context);
     return ListTile(
@@ -509,7 +486,7 @@ class MidiNastavitveZaslon extends StatelessWidget {
     );
   }
 
-  Future<String?> _vpisiStikalo(BuildContext context) {
+  Future<String?> vpisiStikalo(BuildContext context) {
     final c = TextEditingController();
     String? napaka;
     return showDialog<String>(
@@ -571,6 +548,86 @@ class MidiNastavitveZaslon extends StatelessWidget {
 }
 
 /// Ukazi, makri in imena kanalov zasedbe (skupni za vse, shranjeni v bazi).
+/// Nožno stikalo (MIDI vhod): učenje signalov, dejanja, nazadnje prejeto in poslano.
+class NoznoStikaloZaslon extends StatelessWidget {
+  const NoznoStikaloZaslon({super.key, required this.baza});
+
+  final Baza baza;
+
+  @override
+  Widget build(BuildContext context) {
+    final midi = Midi.aplikacija;
+    final pomoc = MidiNastavitveZaslon(baza: baza);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nožno stikalo')),
+      body: ListenableBuilder(
+        listenable: midi,
+        builder: (context, _) {
+          final tema = Theme.of(context);
+          return ListView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            children: [
+              if (!midi.vklopljen)
+                ListTile(
+                  leading: Icon(Icons.info_outline, color: tema.colorScheme.error),
+                  title: const Text('MIDI na tej napravi ni vklopljen'),
+                  subtitle: const Text('Vklopi ga v Nastavitve → Naprave → MIDI naprave in kanali.'),
+                ),
+              ListTile(
+                title: Text('Nožno stikalo (MIDI vhod)', style: tema.textTheme.titleMedium),
+                subtitle: Text(
+                  'Pritisni Nauči stikalo in nato stikalo (ali signal vpiši ročno), nato izberi, kaj naredi. '
+                  'Nazadnje prejeto: ${midi.zadnjePrejeto ?? 'še nič'}',
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('nauci-stikalo'),
+                      icon: Icon(midi.ucimStikalo ? Icons.close : Icons.touch_app),
+                      label: Text(midi.ucimStikalo ? 'Prekliči (pritisni stikalo …)' : 'Nauči stikalo'),
+                      onPressed: () => midi.uciStikalo(!midi.ucimStikalo),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('vpisi-stikalo'),
+                      icon: const Icon(Icons.edit),
+                      label: const Text('Vpiši ročno'),
+                      onPressed: () async {
+                        final s = await pomoc.vpisiStikalo(context);
+                        if (s != null) await midi.nastaviStikalo(s, midi.stikala[s]);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              if (midi.stikala.isEmpty) const ListTile(title: Text('Ni še nobenega stikala.')),
+              for (final s in midi.stikala.keys.toList()) pomoc.stikalo(context, midi, s),
+              const Divider(),
+              ListTile(
+                title: Text('Nazadnje poslano', style: tema.textTheme.titleMedium),
+                subtitle: Text('Nazadnje prejeto: ${midi.zadnjePrejeto ?? 'še nič'}'),
+              ),
+              if (midi.dnevnik.isEmpty) const ListTile(title: Text('Še nič.')),
+              for (final p in midi.dnevnik)
+                ListTile(
+                  dense: true,
+                  leading: p.kanal == 0 ? null : PikaKanala(kanal: p.kanal, knjiznica: baza.midi),
+                  title: Text(p.opis),
+                  subtitle: Text(
+                    '${MidiNastavitveZaslon._cas(p.cas)} · ${p.izhod} → ${p.naprave.isEmpty ? 'ni naprave' : p.naprave.join(', ')}',
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 class MidiKnjiznicaZaslon extends StatelessWidget {
   const MidiKnjiznicaZaslon({super.key, required this.baza, required this.prijava});
 

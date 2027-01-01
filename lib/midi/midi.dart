@@ -423,6 +423,11 @@ class Midi extends ChangeNotifier {
     if (!vklopljen) return;
     aktivnostVhoda.value++;
     final s = sprozilecIz(bajti);
+    // Spust pedala: samo za »drži za govor« (pri učenju se ne šteje).
+    if (s == null && ucim == null && !ucimStikalo) {
+      final spust = spustIz(bajti);
+      if (spust != null && stikala[spust] == DejanjeMidi.intercomDrzi) intercom?.call(false);
+    }
     _vMonitor(
       ZapisMonitorja(
         DateTime.now(),
@@ -458,8 +463,22 @@ class Midi extends ChangeNotifier {
   /// Pošlje dejanje zaslonom od vrha navzdol, dokler ga kateri ne izvede.
   bool sprozi(DejanjeMidi d) {
     // Intercom deluje na vsakem zaslonu.
-    if (d == DejanjeMidi.intercom && intercom != null) {
-      intercom!();
+    if (intercom != null) {
+      switch (d) {
+        case DejanjeMidi.intercom:
+          intercom!();
+          return true;
+        case DejanjeMidi.intercomDrzi || DejanjeMidi.intercomVklop:
+          intercom!(true);
+          return true;
+        case DejanjeMidi.intercomIzklop:
+          intercom!(false);
+          return true;
+        default:
+      }
+    }
+    if ((d == DejanjeMidi.spilej || d == DejanjeMidi.pavza) && runda != null) {
+      runda!(d == DejanjeMidi.pavza);
       return true;
     }
     if ((d == DejanjeMidi.glasbaPreklopi || d == DejanjeMidi.glasbaNaslednja) && glasba != null) {
@@ -486,8 +505,11 @@ class Midi extends ChangeNotifier {
   /// Izvede ukaz za mešalko XR18 (nastavi main); [samodejno] ob odprtju in zaprtju pesmi.
   void Function(String zapis, bool samodejno)? xr;
 
-  /// Intercom vklop/izklop (nožno stikalo, tipka, gesta); nastavi main.
-  void Function()? intercom;
+  /// Intercom (nožno stikalo, tipka, gesta): brez argumenta preklop, true vklop, false izklop; nastavi main.
+  void Function([bool? na])? intercom;
+
+  /// ŠPILEJ!! (false) ali PAVZA (true), kot gumb v oknu runde; nastavi main.
+  void Function(bool pavzo)? runda;
 
   /// Glasba ▶/❚❚ in naslednja pesem; nastavi main.
   void Function(DejanjeMidi)? glasba;

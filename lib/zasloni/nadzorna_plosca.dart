@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../baza.dart';
+import '../config.dart';
 import '../glasba/glasba.dart';
 import '../filtri.dart' show sekundeTrajanja;
 import '../midi/midi.dart';
@@ -19,6 +20,7 @@ import 'iskalnik_pesmi.dart';
 import 'naslednje.dart' show menjaHarmoniko, UtripajocaVrstica, pokaziNaslednje, vCakalnoVrsto;
 import 'ohranjevalnik.dart' show nastopZaOhranjevalnik;
 import 'oznake.dart' show barvaHarmonike, barvaVrste;
+import 'orodja.dart' show sproziRundo;
 
 /// Odsek večera na časovnici: runda ali pavza.
 typedef OdsekSpila = ({bool pavza, DateTime od, DateTime doo});
@@ -500,6 +502,35 @@ class _Deli {
               ),
             ),
           const Spacer(),
+          if (!Config.samoKlicaji)
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  children: [
+                    for (final pavzo in const [false, true]) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilledButton(
+                          key: ValueKey(pavzo ? 'nadzorna-pavza' : 'nadzorna-spilej'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: r.pavza == pavzo
+                                ? Colors.grey.shade700
+                                : Color(
+                                    pavzo ? Nastavitve.aplikacija.pavza.barva : Nastavitve.aplikacija.igranje.barva,
+                                  ),
+                            foregroundColor: Colors.white,
+                            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                          ),
+                          onPressed: () => sproziRundo(baza, pavzo),
+                          child: Text(pavzo ? Nastavitve.aplikacija.pavza.napis : Nastavitve.aplikacija.igranje.napis),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           stanje,
           if (sn.aktivno) ...[
             const SizedBox(width: 8),

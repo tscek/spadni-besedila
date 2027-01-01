@@ -106,7 +106,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
         ime: 'Geste, tipke in nožno stikalo',
         ikona: Icons.touch_app_outlined,
         opis: 'Geste na pesmi, bližnjice tipkovnice in nožno stikalo',
-        postavke: izberi(['Geste', 'Tipkovnica']),
+        postavke: izberi(['Geste', 'Nožno stikalo', 'Tipkovnica']),
       ),
       (
         ime: 'Špil',
@@ -686,6 +686,19 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
             ],
           ),
           if (admin) _p('Tyros MIDI kanal banka', (c) => [_Tyros(baza: baza, api: Api(prijava.zeton))]),
+          _p(
+            'Nožno stikalo MIDI pedal učenje signal dejanje nazadnje prejeto poslano intercom špilej pavza',
+            (c) => [
+              ListTile(
+                key: const ValueKey('nastavitve-nozno-stikalo'),
+                leading: const Icon(Icons.touch_app),
+                title: const Text('Nožno stikalo (MIDI)'),
+                subtitle: const Text('Nauči stikalo, izberi dejanje; nazadnje prejeto in poslano'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => NoznoStikaloZaslon(baza: baza))),
+              ),
+            ],
+          ),
           _p(
             'Tipkovnica bližnjice nožno stikalo BT',
             (c) => [

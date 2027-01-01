@@ -304,6 +304,13 @@ class _CasRundeState extends State<CasRunde> {
   }
 }
 
+/// ŠPILEJ!! ali PAVZA (gumb v oknu runde, nadzorna plošča, nožno stikalo): začne odsek in pošlje makro gumba.
+void sproziRundo(Baza baza, bool pavzo) {
+  final g = pavzo ? Nastavitve.aplikacija.pavza : Nastavitve.aplikacija.igranje;
+  Runda.aplikacija.zacni(pavzo);
+  if (g.midi.isNotEmpty) Midi.aplikacija.poslji(baza.midi.razsiri(g.midi), knjiznica: baza.midi);
+}
+
 /// Okno z gumboma PAVZA in ŠPILEJ!!, pretekli odseki in ponastavitev.
 Future<void> oknoRunde(BuildContext context, Baza baza) => showDialog<void>(
   context: context,
@@ -313,9 +320,7 @@ Future<void> oknoRunde(BuildContext context, Baza baza) => showDialog<void>(
       final r = Runda.aplikacija;
       final n = Nastavitve.aplikacija;
       void zacni(bool pavzo) {
-        final g = pavzo ? n.pavza : n.igranje;
-        r.zacni(pavzo);
-        if (g.midi.isNotEmpty) Midi.aplikacija.poslji(baza.midi.razsiri(g.midi), knjiznica: baza.midi);
+        sproziRundo(baza, pavzo);
         // Ob PAVZI okno ostane odprto (pod ohranjevalnikom): ko ga na tej napravi skriješ, je spet tu.
         if (!pavzo) Navigator.pop(context);
       }

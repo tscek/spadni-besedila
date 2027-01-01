@@ -906,9 +906,10 @@ class Mikser extends ChangeNotifier {
 
   bool get mojIntercom => govorijo.contains(_ime);
 
-  /// Vklopi ali izklopi moj intercom (nožno stikalo, tipka, gesta).
-  void intercom() {
-    final on = !mojIntercom;
+  /// Vklopi ali izklopi moj intercom (nožno stikalo, tipka, gesta); [na] null = preklop.
+  void intercom([bool? na]) {
+    final on = na ?? !mojIntercom;
+    if (na != null && na == mojIntercom) return;
     final z = razsiriXr(intercomZapis());
     if (neposredno) {
       _intercom(_ime, z, on);
