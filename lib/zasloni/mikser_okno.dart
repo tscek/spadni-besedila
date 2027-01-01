@@ -9,6 +9,7 @@ import 'fx_panel.dart';
 import 'govori.dart';
 import 'mikser_nastavitve.dart' show urediPogledMikserja;
 import '../mikser/ikone.dart';
+import 'nastavitve_gumbov.dart';
 
 /// Ali je okno mešalke odprto (gumb v orodni vrstici).
 abstract final class MikserPrikaz {
@@ -28,20 +29,23 @@ class MikserGumb extends StatelessWidget {
     builder: (context, _) {
       final odprt = MikserPrikaz.odprt.value;
       final m = Mikser.aplikacija;
-      return IconButton(
-        key: const ValueKey('mikser'),
-        tooltip: m.povezan ? 'Mešalka XR18' : 'Mešalka XR18 (ni povezave)',
-        isSelected: odprt,
-        onPressed: () {
-          MikserPrikaz.odprt.value = !odprt;
-          if (!odprt) FxPrikaz.odprt.value = false;
-        },
-        icon: Badge(
-          isLabelVisible: !m.povezan,
-          smallSize: 8,
-          backgroundColor: Colors.orange,
-          // Fejderji navpično; rdeča, ko je okno odprto (kot FX).
-          child: RotatedBox(quarterTurns: 1, child: Icon(Icons.tune, color: odprt ? Colors.red : null)),
+      return DolgPritisk(
+        kaj: NastavitevGumba.mikser,
+        child: IconButton(
+          key: const ValueKey('mikser'),
+          tooltip: m.povezan ? 'Mešalka XR18' : 'Mešalka XR18 (ni povezave)',
+          isSelected: odprt,
+          onPressed: () {
+            MikserPrikaz.odprt.value = !odprt;
+            if (!odprt) FxPrikaz.odprt.value = false;
+          },
+          icon: Badge(
+            isLabelVisible: !m.povezan,
+            smallSize: 8,
+            backgroundColor: Colors.orange,
+            // Fejderji navpično; rdeča, ko je okno odprto (kot FX).
+            child: RotatedBox(quarterTurns: 1, child: Icon(Icons.tune, color: odprt ? Colors.red : null)),
+          ),
         ),
       );
     },

@@ -21,6 +21,7 @@ import 'naslednje.dart' show menjaHarmoniko, UtripajocaVrstica, pokaziNaslednje,
 import 'ohranjevalnik.dart' show nastopZaOhranjevalnik;
 import 'oznake.dart' show barvaHarmonike, barvaVrste;
 import 'orodja.dart' show sproziRundo;
+import 'nastavitve_gumbov.dart';
 
 /// Odsek večera na časovnici: runda ali pavza.
 typedef OdsekSpila = ({bool pavza, DateTime od, DateTime doo});
@@ -38,6 +39,10 @@ void pokaziNaPlosci(Spil spil, Baza baza, String id) {
     return;
   }
   spil.prikazujem(s);
+  // Brez zaslona pesmi (vodja dela s plošče) gredo ukazi ob odprtju pesmi vseeno.
+  if (NadzornaPlosca.odprtih.value > 0) {
+    Midi.aplikacija.odprta(baza.pesem(id)!, baza.midi, uvod: Nastavitve.aplikacija.uvodi).ignore();
+  }
 }
 
 /// Ali ta naprava sme pesem zamenjati (vodja, sama zase ali sledilec, ki sme obračati za vse).
@@ -215,11 +220,46 @@ class NadzornaGumb extends StatelessWidget {
   static bool get smiseln => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    key: const ValueKey('nadzorna-gumb'),
-    tooltip: 'Nadzorna plošča',
-    icon: const Icon(Icons.dashboard_outlined),
-    onPressed: () => NadzornaPlosca.odpri(Navigator.of(context), spil: spil, baza: baza),
+  Widget build(BuildContext context) => DolgPritisk(
+    kaj: NastavitevGumba.nadzorna,
+    child: IconButton(
+      key: const ValueKey('nadzorna-gumb'),
+      tooltip: 'Nadzorna plošča (dolg pritisk: nastavitve)',
+      icon: const Icon(Icons.dashboard_outlined),
+      onPressed: () => NadzornaPlosca.odpri(Navigator.of(context), spil: spil, baza: baza),
+    ),
+  );
+}
+
+/// Nastavitve nadzorne plošče (dolg pritisk na gumb plošče ali Nastavitve → Špil).
+class NadzornaNastavitveZaslon extends StatelessWidget {
+  const NadzornaNastavitveZaslon({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Nadzorna plošča')),
+    body: ListenableBuilder(
+      listenable: Nastavitve.aplikacija,
+      builder: (context, _) => ListView(
+        children: [
+          SwitchListTile(
+            key: const ValueKey('nadzorna-ob-pesmi'),
+            title: const Text('Ob odprtju pesmi pokaži nadzorno ploščo'),
+            subtitle: const Text(
+              'Tudi ob obratu na špilu. Namesto besedila so trenutna in naslednja pesem, čas in statistika; '
+              'ukazi ob odprtju pesmi gredo kot prej. Velja samo za to napravo.',
+            ),
+            value: Nastavitve.aplikacija.nadzornaObPesmi,
+            onChanged: Nastavitve.aplikacija.nastaviNadzornoObPesmi,
+          ),
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('Gumba ŠPILEJ!! in PAVZA'),
+            subtitle: Text('Na plošči ju vidita samo vodja špila in administrator; ostali ploščo samo gledajo.'),
+          ),
+        ],
+      ),
+    ),
   );
 }
 
@@ -329,6 +369,8 @@ class _Deli {
         glasba(),
         _razmik,
         zdajIgramo(),
+        // Telefon: najprej trenutna in naslednja pesem ter čas, statistika spodaj.
+        if (drsi) ...[_razmik, naslednja()],
         _razmik,
         SizedBox(height: 120, child: stevilke()),
         _razmik,
@@ -348,8 +390,7 @@ class _Deli {
         ),
         _razmik,
         raste(tempo()),
-        _razmik,
-        naslednja(),
+        if (!drsi) ...[_razmik, naslednja()],
         _razmik,
         spodaj(),
       ],
@@ -455,6 +496,44 @@ class _Deli {
     ),
   );
 
+  /// ŠPILEJ!!/PAVZA na plošči: samo vodja in administrator (drugi ne pritisnejo po nesreči).
+  bool get gumbaRunde => !Config.samoKlicaji && (spil.vloga == VlogaSpila.vodja || baza.jeAdministrator);
+
+  /// Gumba ŠPILEJ!!/PAVZA (vsak v barvi iz nastavitev runde).
+  Widget gumbi({bool siroka = false}) {
+    final r = Runda.aplikacija;
+    Widget gumb(bool pavzo) => FilledButton(
+      key: ValueKey(pavzo ? 'nadzorna-pavza' : 'nadzorna-spilej'),
+      style: FilledButton.styleFrom(
+        backgroundColor: r.pavza == pavzo
+            ? Colors.grey.shade700
+            : Color(pavzo ? Nastavitve.aplikacija.pavza.barva : Nastavitve.aplikacija.igranje.barva),
+        foregroundColor: Colors.white,
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+      ),
+      onPressed: () => sproziRundo(baza, pavzo),
+      child: Text(pavzo ? Nastavitve.aplikacija.pavza.napis : Nastavitve.aplikacija.igranje.napis),
+    );
+    if (siroka) {
+      return Row(
+        children: [
+          Expanded(child: gumb(false)),
+          const SizedBox(width: 8),
+          Expanded(child: gumb(true)),
+        ],
+      );
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        children: [
+          for (final pavzo in const [false, true])
+            Padding(padding: const EdgeInsets.only(right: 8), child: gumb(pavzo)),
+        ],
+      ),
+    );
+  }
+
   Widget vrh() {
     final r = Runda.aplikacija;
     final sn = SnemanjeSpila.aplikacija;
@@ -472,91 +551,72 @@ class _Deli {
       ),
       null => znacka('Runda ne teče', _siva),
     };
+    // Telefon pokončno: gumba runde v svoji vrstici pod glavo.
+    final ozko = MediaQuery.sizeOf(context).width < 600;
+    final glava = Row(
+      children: [
+        // Ko runda teče, je namesto napisa njen čas v barvi gumba ŠPILEJ!!/PAVZA.
+        if (r.pavza case final p?)
+          Text(
+            casBesedilo(r.trenutno(zdaj: zdaj)),
+            key: const ValueKey('nadzorna-cas'),
+            style: TextStyle(
+              color: Color(p ? Nastavitve.aplikacija.pavza.barva : Nastavitve.aplikacija.igranje.barva),
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          )
+        else if (!ozko)
+          const Text(
+            'Nadzorna plošča',
+            style: TextStyle(color: _bela, fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+        if (nastop != null && !ozko)
+          Flexible(
+            child: Text(
+              '  ·  ${[nastop.naslov, nastop.kraj].where((x) => x.isNotEmpty).join(' · ')}',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: _siva, fontSize: 15),
+            ),
+          ),
+        const Spacer(),
+        if (gumbaRunde && !ozko) Flexible(child: gumbi()),
+        Flexible(
+          child: FittedBox(fit: BoxFit.scaleDown, child: stanje),
+        ),
+        if (sn.aktivno) ...[
+          const SizedBox(width: 8),
+          znacka('${sn.pavza ? 'REC ❚❚' : 'REC'} ${casBesedilo(sn.posneto(zdaj: zdaj))}', _rdeca, ikona: const _Pika()),
+        ],
+        const SizedBox(width: 12),
+        Text(
+          '${zdaj.hour}:${zdaj.minute.toString().padLeft(2, '0')}',
+          style: const TextStyle(
+            color: _bela,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Zapri ploščo',
+          icon: const Icon(Icons.close, color: _siva),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ],
+    );
     return kartica(
       odmik: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-      child: Row(
-        children: [
-          // Ko runda teče, je namesto napisa njen čas v barvi gumba ŠPILEJ!!/PAVZA.
-          if (r.pavza case final p?)
-            Text(
-              casBesedilo(r.trenutno(zdaj: zdaj)),
-              key: const ValueKey('nadzorna-cas'),
-              style: TextStyle(
-                color: Color(p ? Nastavitve.aplikacija.pavza.barva : Nastavitve.aplikacija.igranje.barva),
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+      child: ozko && gumbaRunde
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                glava,
+                Padding(padding: const EdgeInsets.fromLTRB(0, 4, 8, 4), child: gumbi(siroka: true)),
+              ],
             )
-          else
-            const Text(
-              'Nadzorna plošča',
-              style: TextStyle(color: _bela, fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          if (nastop != null)
-            Flexible(
-              child: Text(
-                '  ·  ${[nastop.naslov, nastop.kraj].where((x) => x.isNotEmpty).join(' · ')}',
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _siva, fontSize: 15),
-              ),
-            ),
-          const Spacer(),
-          if (!Config.samoKlicaji)
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  children: [
-                    for (final pavzo in const [false, true]) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilledButton(
-                          key: ValueKey(pavzo ? 'nadzorna-pavza' : 'nadzorna-spilej'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: r.pavza == pavzo
-                                ? Colors.grey.shade700
-                                : Color(
-                                    pavzo ? Nastavitve.aplikacija.pavza.barva : Nastavitve.aplikacija.igranje.barva,
-                                  ),
-                            foregroundColor: Colors.white,
-                            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-                          ),
-                          onPressed: () => sproziRundo(baza, pavzo),
-                          child: Text(pavzo ? Nastavitve.aplikacija.pavza.napis : Nastavitve.aplikacija.igranje.napis),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          stanje,
-          if (sn.aktivno) ...[
-            const SizedBox(width: 8),
-            znacka(
-              '${sn.pavza ? 'REC ❚❚' : 'REC'} ${casBesedilo(sn.posneto(zdaj: zdaj))}',
-              _rdeca,
-              ikona: const _Pika(),
-            ),
-          ],
-          const SizedBox(width: 12),
-          Text(
-            '${zdaj.hour}:${zdaj.minute.toString().padLeft(2, '0')}',
-            style: const TextStyle(
-              color: _bela,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-          IconButton(
-            tooltip: 'Zapri ploščo',
-            icon: const Icon(Icons.close, color: _siva),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-        ],
-      ),
+          : glava,
     );
   }
 

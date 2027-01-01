@@ -152,6 +152,30 @@ void main() {
     });
   }
 
+  testWidgets('plošča na telefonu pokončno: brez prelivanja; član brez vodenja ne vidi ŠPILEJ/PAVZA', (t) async {
+    final baza = await t.runAsync(_baza);
+    t.view.physicalSize = const Size(390, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final spil = Spil(streznik: () => null, iskalec: () => const Stream.empty());
+    Runda.aplikacija
+      ..pavza = false
+      ..zacetek = DateTime.now().subtract(const Duration(minutes: 30));
+    spil.prikazujem(const StanjeSpila(pesem: 'a'));
+    spil.dodajNaslednjo(const Naslednja(pesem: 'b'));
+    await t.pumpWidget(MaterialApp(home: NadzornaPlosca(spil: spil, baza: baza!)));
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(find.byKey(const ValueKey('nadzorna-spilej')), findsNothing);
+    expect(find.byKey(const ValueKey('nadzorna-pavza')), findsNothing);
+    // Naslednja pesem je takoj pod trenutno (pred statistiko).
+    final naslov = t.getTopLeft(find.byKey(const ValueKey('plosca-naslov'))).dy;
+    final naslednja = t.getTopLeft(find.byKey(const ValueKey('plosca-naslednja'))).dy;
+    expect(naslednja, greaterThan(naslov));
+    expect(naslednja, lessThan(800));
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('plošča: izbira naslednje in igraj zdaj brez odpiranja besedila', (t) async {
     final baza = await t.runAsync(_baza);
     t.view.physicalSize = const Size(1180, 820);

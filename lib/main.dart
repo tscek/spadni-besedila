@@ -35,6 +35,10 @@ import 'zasloni/mikser_okno.dart';
 import 'zasloni/seznam_zaslon.dart';
 import 'zasloni/tehnik_zaslon.dart';
 import 'zasloni/spil_zaslon.dart';
+import 'zasloni/nastavitve_gumbov.dart';
+import 'zasloni/efekti_zaslon.dart' show EfektiZaslon;
+import 'zasloni/mikser_nastavitve.dart' show MikserNastavitveZaslon;
+import 'zasloni/midi_zaslon.dart' show MidiNastavitveZaslon;
 
 Future<void> main(List<String> argumenti) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -101,6 +105,20 @@ Future<void> main(List<String> argumenti) async {
     Mikser.aplikacija.izvediZapis(zapis, samodejno: samodejno);
   };
   MikserOkno.jeAdmin = () => baza.jeAdministrator;
+  // Dolg pritisk na gumb zgoraj odpre njegove nastavitve.
+  NastavitveGumbov.odpri = (context, kaj) {
+    final api = prijava.prijavljen ? Api(prijava.zeton) : null;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => switch (kaj) {
+          NastavitevGumba.fx => EfektiZaslon(baza: baza, api: apiZaEfekte),
+          NastavitevGumba.mikser => MikserNastavitveZaslon(baza: baza, api: api),
+          NastavitevGumba.nadzorna => const NadzornaNastavitveZaslon(),
+          NastavitevGumba.midi => MidiNastavitveZaslon(baza: baza),
+        },
+      ),
+    );
+  };
   Govor.aplikacija.mojeIme = () => baza.imeClana;
   Mikser.aplikacija
     ..jeTehnik = (() => baza.jeTonskiTehnik)

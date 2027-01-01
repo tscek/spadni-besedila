@@ -18,6 +18,7 @@ import 'glasba_vrstica.dart';
 import 'midi_zaslon.dart';
 import 'mikser_okno.dart';
 import 'snemanje_zaslon.dart';
+import 'nastavitve_gumbov.dart';
 
 /// Majhna ikona Bluetooth: modra, ko je povezana vsaj ena naprava Bluetooth MIDI. Dotik odpre nastavitve MIDI.
 class BluetoothIkona extends StatelessWidget {
@@ -73,8 +74,11 @@ class MidiLucki extends StatelessWidget {
         return InkWell(
           customBorder: const StadiumBorder(),
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MidiMonitorZaslon())),
+          onLongPress: NastavitveGumbov.odpri == null
+              ? null
+              : () => NastavitveGumbov.odpri!(context, NastavitevGumba.midi),
           child: Tooltip(
-            message: 'MIDI monitor (levo IN, desno OUT)',
+            message: 'MIDI monitor (levo IN, desno OUT; dolg pritisk: nastavitve MIDI)',
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
               child: Row(

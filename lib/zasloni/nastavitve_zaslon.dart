@@ -23,6 +23,7 @@ import 'govori.dart' show NastavitveGovora;
 import 'glasba_nastavitve.dart';
 import 'mikser_nastavitve.dart';
 import 'tipkovnica_zaslon.dart';
+import 'nadzorna_plosca.dart' show NadzornaNastavitveZaslon;
 
 /// Ena nastavitev: besedilo za iskanje in gradnja vrstice (ali več vrstic).
 typedef _Postavka = ({String iskanje, List<Widget> Function(BuildContext context) vrstice});
@@ -575,6 +576,22 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                 subtitle: const Text('Ko slediš, se pesem, ki jo izbere vodja, odpre sama'),
                 value: n.samodejnoSledenje,
                 onChanged: n.nastaviSamodejnoSledenje,
+              ),
+            ],
+          ),
+          _p(
+            'Nadzorna plošča ob odprtju pesmi',
+            (c) => [
+              ListTile(
+                key: const ValueKey('nastavitve-nadzorna'),
+                leading: const Icon(Icons.dashboard_outlined),
+                title: const Text('Nadzorna plošča'),
+                subtitle: Text(
+                  n.nadzornaObPesmi ? 'Odpre se ob vsaki pesmi (namesto besedila)' : 'Ob odprtju pesmi: besedilo',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const NadzornaNastavitveZaslon())),
               ),
             ],
           ),

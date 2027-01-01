@@ -290,6 +290,13 @@ class _PesemZaslonState extends State<PesemZaslon> {
       widget.spil?.prikazujem(widget.stanje ?? StanjeSpila(pesem: widget.pesem.id));
       Midi.aplikacija.odprta(_pesem, widget.baza.midi, uvod: Nastavitve.aplikacija.uvodi);
       Predvajanje.uvodi.obOdprtju(widget.baza, _apiZaBranje, _pesem);
+      // Nastavitev naprave: namesto besedila nadzorna plošča (pesem ostane odprta pod njo).
+      if (widget.spil case final spil?
+          when Nastavitve.aplikacija.nadzornaObPesmi &&
+              NadzornaPlosca.odprtih.value == 0 &&
+              TehnikZaslon.odprtih == 0) {
+        NadzornaPlosca.odpri(Navigator.of(context), spil: spil, baza: widget.baza);
+      }
     });
     final minute = Nastavitve.aplikacija.minuteOdigrane;
     if (minute > 0) {

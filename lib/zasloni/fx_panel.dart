@@ -13,6 +13,7 @@ import 'midi_zaslon.dart' show PoljeMidi;
 import 'urejanje_uvoda.dart' show casUvoda;
 import 'xy_pad.dart';
 import 'mikser_okno.dart';
+import 'nastavitve_gumbov.dart';
 
 /// Ali sta FX panel (spodnja polovica) in XY pad (zgornja polovica) odprta; ostaneta odprta tudi ob menjavi pesmi.
 abstract final class FxPrikaz {
@@ -37,21 +38,24 @@ class FxGumb extends StatelessWidget {
       final barve = Theme.of(context).colorScheme;
       final odprt = FxPrikaz.odprt.value;
       final igra = Efekti.aplikacija.stanje.isNotEmpty || ZvokSpila.aplikacija.igraKakFx;
-      return IconButton(
-        key: const ValueKey('fx'),
-        tooltip: 'FX (efekti in XY pad)',
-        isSelected: odprt,
-        onPressed: () {
-          FxPrikaz.odprt.value = !odprt;
-          if (!odprt) MikserPrikaz.odprt.value = false;
-        },
-        icon: Text(
-          'FX',
-          style: TextStyle(
-            fontWeight: FontWeight.w900,
-            fontSize: 16,
-            letterSpacing: 0.5,
-            color: igra ? Colors.blue : (odprt ? barve.primary : null),
+      return DolgPritisk(
+        kaj: NastavitevGumba.fx,
+        child: IconButton(
+          key: const ValueKey('fx'),
+          tooltip: 'FX (efekti in XY pad)',
+          isSelected: odprt,
+          onPressed: () {
+            FxPrikaz.odprt.value = !odprt;
+            if (!odprt) MikserPrikaz.odprt.value = false;
+          },
+          icon: Text(
+            'FX',
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 16,
+              letterSpacing: 0.5,
+              color: igra ? Colors.blue : (odprt ? barve.primary : null),
+            ),
           ),
         ),
       );

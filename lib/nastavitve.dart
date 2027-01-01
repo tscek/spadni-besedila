@@ -202,6 +202,7 @@ class Nastavitve extends ChangeNotifier {
   static const _tema = 'tema';
   static const _barvaTeme = 'barva_teme';
   static const _sledenje = 'samodejno_sledenje';
+  static const _nadzornaObPesmi = 'nadzorna_ob_pesmi';
   static const _posiljam = 'posiljam_obracanje';
   static const _sprejemam = 'sprejemam_obracanje';
   static const _rezerva = 'rezervni_vodja';
@@ -329,6 +330,9 @@ class Nastavitve extends ChangeNotifier {
 
   /// Sledilec: pesem, ki jo izbere vodja, se odpre sama.
   bool samodejnoSledenje = true;
+
+  /// Ob odprtju pesmi (tudi ob obratu na špilu) se nad besedilom odpre nadzorna plošča.
+  bool nadzornaObPesmi = false;
 
   /// Ta naprava (če ji administrator dovoli) odpre pesem vsem; izklopljeno = pesmi odpira le zase.
   bool posiljamObracanje = true;
@@ -619,6 +623,7 @@ class Nastavitve extends ChangeNotifier {
         (svetlaTema ? TemaAplikacije.svetla : TemaAplikacije.temna);
     barvaTeme = (p.getInt(_barvaTeme) ?? 0).clamp(0, barveTeme.length - 1);
     samodejnoSledenje = p.getBool(_sledenje) ?? d.samodejnoSledenje;
+    nadzornaObPesmi = p.getBool(_nadzornaObPesmi) ?? d.nadzornaObPesmi;
     posiljamObracanje = p.getBool(_posiljam) ?? d.posiljamObracanje;
     sprejemamObracanje = p.getBool(_sprejemam) ?? d.sprejemamObracanje;
     rezervniVodja = p.getBool(_rezerva) ?? d.rezervniVodja;
@@ -923,6 +928,11 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviRezervnegaVodjo(bool v) {
     rezervniVodja = v;
     return _shrani((p) => p.setBool(_rezerva, v));
+  }
+
+  Future<void> nastaviNadzornoObPesmi(bool v) {
+    nadzornaObPesmi = v;
+    return _shrani((p) => p.setBool(_nadzornaObPesmi, v));
   }
 
   Future<void> nastaviSamodejnoSledenje(bool v) {
