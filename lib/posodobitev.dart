@@ -26,6 +26,9 @@ class Posodobitev extends ChangeNotifier {
   int? napredek;
   String? napaka;
 
+  /// Povezava za prenos najnovejše gradnje (po preveri/preveriGithub).
+  String? get url => _url;
+
   bool get naVoljo => nova != null && trenutna != null && nova! > trenutna!;
 
   static bool get _windows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
@@ -49,7 +52,6 @@ class Posodobitev extends ChangeNotifier {
   /// Najnovejša gradnja s strani Releases na GitHubu: Windows (oznaka windows-<številka>, ZIP) ali
   /// Android (build-<številka>, manjši APK za arm64, sicer splošni). Vrne false, če GitHub ni dosegljiv
   /// (takrat vpraša skripto).
-  @visibleForTesting
   Future<bool> preveriGithub({bool windows = true}) async {
     final predpona = windows ? 'windows-' : 'build-';
     final odjemalec = github ?? http.Client();

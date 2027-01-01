@@ -4,23 +4,31 @@ import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
 import '../config.dart';
+import '../posodobitev.dart';
+
+/// Najnovejša gradnja z GitHub Releases; če GitHub ni dosegljiv, povezava iz skripte (stara Drive datoteka).
+Future<String?> _povezava(Api api, {required bool windows}) async {
+  final p = Posodobitev();
+  if (await p.preveriGithub(windows: windows)) return p.url;
+  try {
+    final m = await api.verzija(platforma: windows ? 'windows' : null);
+    return !windows || m['platforma'] == 'windows' ? m['url'] as String? : null;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Administrator deli povezave za namestitev: Android (APK), Windows (ZIP) in spletno različico (iPad, računalnik).
 Future<void> deliAplikacijo(BuildContext context, Api api) async {
-  final povezave = Future.wait([
-    api.verzija().catchError((_) => <String, dynamic>{}),
-    api.verzija(platforma: 'windows').catchError((_) => <String, dynamic>{}),
-  ]);
+  final povezave = Future.wait([_povezava(api, windows: false), _povezava(api, windows: true)]);
   await showDialog<void>(
     context: context,
     builder: (context) => FutureBuilder(
       future: povezave,
       builder: (context, stanje) {
         final odg = stanje.data;
-        String? url(Map<String, dynamic>? m, String platforma) =>
-            m != null && (platforma == 'android' || m['platforma'] == platforma) ? m['url'] as String? : null;
-        final android = url(odg?[0], 'android');
-        final windows = url(odg?[1], 'windows');
+        final android = odg?[0];
+        final windows = odg?[1];
         final vrstice = [
           if (android != null) ('Android (tablica, telefon)', android),
           if (windows != null) ('Windows (razpakiraj in zaženi spadni_besedila.exe)', windows),
