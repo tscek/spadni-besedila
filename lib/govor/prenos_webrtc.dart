@@ -29,13 +29,16 @@ class PrenosWebRtc implements PrenosGovora {
     return (await pc.getLocalDescription())!.sdp!;
   }
 
+  Future<void> _izberiVhod(String id) async {
+    if (id.isEmpty || kIsWeb) return;
+    try {
+      await Helper.selectAudioInput(id);
+    } catch (_) {}
+  }
+
   Future<MediaStream> _mikrofon(String id) async {
-    if (id.isNotEmpty && !kIsWeb) {
-      try {
-        await Helper.selectAudioInput(id);
-      } catch (_) {}
-    }
-    return navigator.mediaDevices.getUserMedia({
+    await _izberiVhod(id);
+    final tok = await navigator.mediaDevices.getUserMedia({
       'audio': id.isEmpty
           ? true
           : {
@@ -52,6 +55,9 @@ class PrenosWebRtc implements PrenosGovora {
             },
       'video': false,
     });
+    // Še enkrat po getUserMedia: na Windows ta brez sourceId izbere privzeti mikrofon.
+    await _izberiVhod(id);
+    return tok;
   }
 
   @override
@@ -96,7 +102,19 @@ class PrenosWebRtc implements PrenosGovora {
       }
       // Govor: prejeti zvok se predvaja sam (na izhod, izbran z izberiIzhod).
       await pc.setLocalDescription(await pc.createAnswer());
-      return (_Povezava(pc, tok), await _opis(pc));
+      final p = _Povezava(pc, tok, vir: vrsta == VrstaGovora.poslusaj ? vir : '');
+      // Snemanje se na Windows začne šele, ko zveza steče; takrat vhod izberemo še enkrat.
+      if (p.vir.isNotEmpty) {
+        void ob() {
+          if (p.zveza.value != 'povezano') return;
+          p.zveza.removeListener(ob);
+          _izberiVhod(p.vir);
+          Future<void>.delayed(const Duration(seconds: 1), () => _izberiVhod(p.vir));
+        }
+
+        p.zveza.addListener(ob);
+      }
+      return (p, await _opis(pc));
     } catch (_) {
       await _Povezava(pc, tok).zapri();
       rethrow;
@@ -125,7 +143,7 @@ class PrenosWebRtc implements PrenosGovora {
 }
 
 class _Povezava extends PovezavaGovora {
-  _Povezava(this.pc, this.tok) {
+  _Povezava(this.pc, this.tok, {this.vir = ''}) {
     pc.onIceConnectionState = (s) {
       _zveza.value = switch (s) {
         RTCIceConnectionState.RTCIceConnectionStateChecking => 'povezujem',
@@ -140,6 +158,9 @@ class _Povezava extends PovezavaGovora {
 
   final RTCPeerConnection pc;
   final MediaStream? tok;
+
+  /// Središče pri Poslušaj: izbrani vhod (za ponovno izbiro, ko zveza steče).
+  final String vir;
   final _zveza = ValueNotifier('');
 
   @override
@@ -155,7 +176,7 @@ class _Povezava extends PovezavaGovora {
       }
     } catch (_) {}
     final z = _zveza.value.isEmpty ? 'brez stanja' : _zveza.value;
-    return '$z, prejeto ${prejeto ~/ 1024} kB, poslano ${poslano ~/ 1024} kB';
+    return '$z, prejeto ${prejeto ~/ 1024} kB, poslano ${poslano ~/ 1024} kB${vir.isEmpty ? '' : ', vir $vir'}';
   }
 
   @override
