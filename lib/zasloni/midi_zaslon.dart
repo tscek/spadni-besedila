@@ -63,6 +63,45 @@ class PikaKanala extends StatelessWidget {
   }
 }
 
+/// Ikona koraka, da se vidi, kaj dodajaš: makro, ukaz (barvna pika kanala), mešalka, FX, glasba, luči.
+class IkonaKoraka extends StatelessWidget {
+  const IkonaKoraka({super.key, required this.korak, required this.knjiznica, this.velikost = 22});
+
+  final String korak;
+  final KnjiznicaMidi knjiznica;
+  final double velikost;
+
+  @override
+  Widget build(BuildContext context) {
+    final barve = Theme.of(context).colorScheme;
+    final k = korak.trim();
+    Widget znak(IconData i, String opis, Color ozadje, Color barva) => Tooltip(
+      message: opis,
+      child: Container(
+        width: velikost,
+        height: velikost,
+        decoration: BoxDecoration(color: ozadje, borderRadius: BorderRadius.circular(velikost * 0.25)),
+        child: Icon(i, size: velikost * 0.7, color: barva),
+      ),
+    );
+    if (knjiznica.makro(k) != null) {
+      return znak(Icons.playlist_play, 'Makro', barve.tertiaryContainer, barve.onTertiaryContainer);
+    }
+    final velike = k.toUpperCase();
+    final posebni = switch (velike) {
+      _ when velike.startsWith('XR ') => (Icons.tune, 'Mešalka XR18'),
+      _ when velike.startsWith('FX ') => (Icons.graphic_eq, 'Efekt FX'),
+      _ when velike.startsWith('GLASBA ') => (Icons.queue_music, 'Glasba'),
+      _ when velike.startsWith('LUCI ') => (Icons.lightbulb_outline, 'Luči'),
+      _ => null,
+    };
+    if (posebni != null) return znak(posebni.$1, posebni.$2, barve.secondaryContainer, barve.onSecondaryContainer);
+    final u = knjiznica.ukaz(k) ?? razcleniUkaz(k);
+    if (u != null) return PikaKanala(kanal: u.kanal, knjiznica: knjiznica, velikost: velikost);
+    return znak(Icons.help_outline, 'Neznano', barve.errorContainer, barve.onErrorContainer);
+  }
+}
+
 /// Pošlje ukaze in javi, če MIDI na tej napravi ni vklopljen ali ni kam poslati.
 Future<void> preizkusiMidi(BuildContext context, KnjiznicaMidi k, String zapis) async {
   final messenger = ScaffoldMessenger.of(context);
@@ -1266,6 +1305,7 @@ class _MakroZaslonState extends State<_MakroZaslon> {
           for (var i = 0; i < _koraki.length; i++)
             ListTile(
               contentPadding: EdgeInsets.zero,
+              leading: IkonaKoraka(korak: _koraki[i], knjiznica: k),
               title: Text(_koraki[i]),
               subtitle: Text(_opisKoraka(k, _koraki[i])),
               // Ukaz za mešalko se ureja v istem oknu, kot je bil sestavljen.
@@ -1453,10 +1493,7 @@ class _IzbiraMidiState extends State<_IzbiraMidi> {
                   for (final i in imena)
                     ListTile(
                       dense: true,
-                      leading: switch (k.ukaz(i)) {
-                        final u? => PikaKanala(kanal: u.kanal, knjiznica: k),
-                        null => const Icon(Icons.playlist_play, size: 22),
-                      },
+                      leading: IkonaKoraka(korak: i, knjiznica: k),
                       title: Text(i),
                       subtitle: Text(_opisKoraka(k, i)),
                       onTap: () => Navigator.pop(context, i),
@@ -1626,6 +1663,22 @@ class PoljeMidi extends StatelessWidget {
                   ),
                 ),
               ),
+              if (razdeliZapis(vnos.text).isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final d in razdeliZapis(vnos.text))
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: IkonaKoraka(korak: d, knjiznica: knjiznica, velikost: 18),
+                          label: Text(d.trim(), style: tema.textTheme.bodySmall),
+                        ),
+                    ],
+                  ),
+                ),
               for (final u in ukazi)
                 Padding(
                   padding: const EdgeInsets.only(left: 12, top: 4),

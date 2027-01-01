@@ -11,6 +11,8 @@ import '../spil/spil.dart';
 import 'pesem_zaslon.dart';
 import 'urejanje_pesmi.dart' show apiZaUrejanje;
 import 'urejanje_uvoda.dart' show UrejanjeZvoka;
+import 'midi_zaslon.dart' show IkonaKoraka;
+import 'vnos_predlogi.dart';
 
 /// Kako se ureja celica v tabeli hitrega urejanja.
 enum VrstaStolpca { besedilo, predlogi, izbira, stevilo, daNe, zvok }
@@ -237,6 +239,11 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
     if (stolpec.startsWith('MIDI ')) ...[..._baza.midi.makri.map((m) => m.ime), ..._baza.midi.ukazi.map((u) => u.ime)],
     ..._baza.vrednosti(stolpec),
   }.where((x) => x.trim().isNotEmpty).toList();
+
+  /// Ikone predlogov za stolpce z makri in ukazi.
+  Widget? Function(String)? _ikona(String stolpec) => stolpec.startsWith('MIDI ') || stolpec.startsWith('Makro ob')
+      ? (x) => IkonaKoraka(korak: x, knjiznica: _baza.midi, velikost: 20)
+      : null;
 
   String _napis(String stolpec, Object v) {
     if (v is bool) return v ? 'Da' : 'Ne';
@@ -499,6 +506,7 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
         naslov: 'Nastavi za ${_izbrane.length} ${_pesmi(_izbrane.length)}',
         moznosti: _moznosti,
         predlogi: _predlogi,
+        ikona: _ikona,
       ),
     );
     if (r == null || !mounted) return;
@@ -992,34 +1000,30 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
           const SingleActivator(LogicalKeyboardKey.arrowDown): () => _potrdi(premik: 1),
           const SingleActivator(LogicalKeyboardKey.arrowUp): () => _potrdi(premik: -1),
         },
-        child: TextField(
-          key: const ValueKey('hitro-vnos'),
-          controller: _vnos,
-          focusNode: _fokus,
-          style: const TextStyle(fontSize: 13),
-          keyboardType: s.vrsta == VrstaStolpca.stevilo ? TextInputType.number : TextInputType.text,
-          textInputAction: TextInputAction.next,
-          // Brez privzetega premika fokusa (»naprej«): urejanje se nadaljuje v isti stolpec vrstico nižje.
-          onEditingComplete: () {},
-          onSubmitted: (_) => _potrdi(premik: 1),
-          decoration: InputDecoration(
-            isDense: true,
-            border: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            suffixIconConstraints: const BoxConstraints(maxWidth: 24, maxHeight: 24),
-            suffixIcon: predlogi.isEmpty
-                ? null
-                : PopupMenuButton<String>(
-                    padding: EdgeInsets.zero,
-                    iconSize: 18,
-                    icon: const Icon(Icons.arrow_drop_down),
-                    tooltip: 'Izberi obstoječo vrednost',
-                    onSelected: (x) {
-                      _vnos.text = x;
-                      _potrdi();
-                    },
-                    itemBuilder: (_) => [for (final x in predlogi) PopupMenuItem(value: x, child: Text(x))],
-                  ),
+        child: VnosPredlogi(
+          kontroler: _vnos,
+          fokus: _fokus,
+          predlogi: predlogi,
+          vec: s.ime.startsWith('MIDI ') || s.ime.startsWith('Makro ob'),
+          ikona: _ikona(s.ime),
+          izbrano: (_) => _potrdi(),
+          polje: (context, kontroler, fokus, vsi) => TextField(
+            key: const ValueKey('hitro-vnos'),
+            controller: kontroler,
+            focusNode: fokus,
+            style: const TextStyle(fontSize: 13),
+            keyboardType: s.vrsta == VrstaStolpca.stevilo ? TextInputType.number : TextInputType.text,
+            textInputAction: TextInputAction.next,
+            // Brez privzetega premika fokusa (»naprej«): urejanje se nadaljuje v isti stolpec vrstico nižje.
+            onEditingComplete: () {},
+            onSubmitted: (_) => _potrdi(premik: 1),
+            decoration: InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+              suffixIconConstraints: const BoxConstraints(maxWidth: 24, maxHeight: 24),
+              suffixIcon: vsi,
+            ),
           ),
         ),
       );
@@ -1066,11 +1070,12 @@ class _HitroUrejanjeZaslonState extends State<HitroUrejanjeZaslon> {
 
 /// Izbira polja in vrednosti, ki se nastavi vsem izbranim pesmim.
 class _NastaviZaIzbrane extends StatefulWidget {
-  const _NastaviZaIzbrane({required this.naslov, required this.moznosti, required this.predlogi});
+  const _NastaviZaIzbrane({required this.naslov, required this.moznosti, required this.predlogi, required this.ikona});
 
   final String naslov;
   final List<(String, String)> Function(String) moznosti;
   final List<String> Function(String) predlogi;
+  final Widget? Function(String)? Function(String) ikona;
 
   @override
   State<_NastaviZaIzbrane> createState() => _NastaviZaIzbraneState();
@@ -1080,10 +1085,12 @@ class _NastaviZaIzbraneState extends State<_NastaviZaIzbrane> {
   var _stolpec = stolpciHitrega.first;
   Object _vrednost = '';
   final _vnos = TextEditingController();
+  final _fokus = FocusNode();
 
   @override
   void dispose() {
     _vnos.dispose();
+    _fokus.dispose();
     super.dispose();
   }
 
@@ -1109,20 +1116,19 @@ class _NastaviZaIzbraneState extends State<_NastaviZaIzbrane> {
         );
       case _:
         final predlogi = widget.predlogi(s.ime);
-        return TextField(
-          key: const ValueKey('hitro-nastavi-vnos'),
-          controller: _vnos,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: 'Vrednost (prazno izbriše)',
-            suffixIcon: predlogi.isEmpty
-                ? null
-                : PopupMenuButton<String>(
-                    icon: const Icon(Icons.arrow_drop_down),
-                    tooltip: 'Izberi obstoječo vrednost',
-                    onSelected: (v) => _vnos.text = v,
-                    itemBuilder: (_) => [for (final v in predlogi) PopupMenuItem(value: v, child: Text(v))],
-                  ),
+        return VnosPredlogi(
+          key: ValueKey('hitro-nastavi-predlogi-${s.ime}'),
+          kontroler: _vnos,
+          fokus: _fokus,
+          predlogi: predlogi,
+          vec: s.ime.startsWith('MIDI ') || s.ime.startsWith('Makro ob'),
+          ikona: widget.ikona(s.ime),
+          polje: (context, kontroler, fokus, vsi) => TextField(
+            key: const ValueKey('hitro-nastavi-vnos'),
+            controller: kontroler,
+            focusNode: fokus,
+            autofocus: true,
+            decoration: InputDecoration(labelText: 'Vrednost (prazno izbriše)', suffixIcon: vsi),
           ),
         );
     }
