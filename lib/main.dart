@@ -39,6 +39,7 @@ import 'zasloni/nastavitve_gumbov.dart';
 import 'zasloni/efekti_zaslon.dart' show EfektiZaslon;
 import 'zasloni/mikser_nastavitve.dart' show MikserNastavitveZaslon;
 import 'zasloni/midi_zaslon.dart' show MidiNastavitveZaslon;
+import 'zasloni/pika_spila.dart';
 
 Future<void> main(List<String> argumenti) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -462,6 +463,8 @@ class SpadniBesedila extends StatelessWidget {
         children: [
           Ohranjevalnik(baza: baza, child: child ?? const SizedBox.shrink()),
           const Positioned.fill(child: IntercomOkvir()),
+          // Stanje špila, ko gumb Špil ni viden (skrit levo v vrstici ali na zaslonu brez njega).
+          Positioned(left: 0, top: 0, child: PikaSpila(spil: spil)),
         ],
       ),
       themeMode: switch (Nastavitve.aplikacija.tema) {

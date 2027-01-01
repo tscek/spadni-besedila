@@ -19,6 +19,7 @@ import 'pesem_zaslon.dart';
 import 'preizkus_zaslon.dart';
 import 'urejanje_pesmi.dart';
 import 'tehnik_zaslon.dart';
+import 'pika_spila.dart';
 
 /// Kaj naprava naredi ob zagonu aplikacije.
 enum PrivzetaVloga { auto, sama, vodja, sledilec }
@@ -275,18 +276,20 @@ class SpilGumb extends StatelessWidget {
         }
         if (spil.vloga == VlogaSpila.sledilec && spil.prekinjeno) ikonaGumba = _Utripa(child: ikonaGumba);
         // Tap: glavno stikalo (vklop/izklop špila), pridržanje: meni.
-        return Tooltip(
-          message: opis,
-          triggerMode: TooltipTriggerMode.manual,
-          child: InkResponse(
-            key: const ValueKey('gumb-spil'),
-            radius: 22,
-            onTap: () => preklopiSpil(spil, baza, api: apiZaKlicaje(baza, prijava)),
-            onLongPress: () => _meni(context),
-            onSecondaryTap: () => _meni(context),
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Semantics(button: true, label: opis, child: ikonaGumba),
+        return SledenjeVidnosti(
+          child: Tooltip(
+            message: opis,
+            triggerMode: TooltipTriggerMode.manual,
+            child: InkResponse(
+              key: const ValueKey('gumb-spil'),
+              radius: 22,
+              onTap: () => preklopiSpil(spil, baza, api: apiZaKlicaje(baza, prijava)),
+              onLongPress: () => _meni(context),
+              onSecondaryTap: () => _meni(context),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Semantics(button: true, label: opis, child: ikonaGumba),
+              ),
             ),
           ),
         );
