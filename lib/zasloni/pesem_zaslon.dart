@@ -39,6 +39,7 @@ import 'spil_zaslon.dart';
 import 'neposlano.dart';
 import 'utrip_tempa.dart';
 import 'urejanje_pesmi.dart';
+import 'tehnik_zaslon.dart';
 import 'youtube.dart';
 import 'celozaslonsko_gumb.dart';
 
@@ -1504,8 +1505,21 @@ class _PesemZaslonState extends State<PesemZaslon> {
               ),
             ..._orodja(context, Mesto.zgoraj),
             IkonaNeposlanih(baza: widget.baza, prijava: widget.prijava),
-            RundaGumb(baza: widget.baza),
-            if (widget.spil case final spil?) SpilGumb(spil: spil, baza: widget.baza, prijava: widget.prijava),
+            ...Nastavitve.aplikacija.poVrstnemRedu<Widget>({
+              if (widget.baza.smeTehnik && widget.spil != null)
+                GumbVrha.tehnik: IconButton(
+                  tooltip: 'Tonski tehnik',
+                  icon: const Icon(Icons.headset_mic_outlined),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TehnikZaslon(baza: widget.baza, prijava: widget.prijava, spil: widget.spil!),
+                    ),
+                  ),
+                ),
+              GumbVrha.runda: RundaGumb(baza: widget.baza),
+              if (widget.spil case final spil?)
+                GumbVrha.spil: SpilGumb(spil: spil, baza: widget.baza, prijava: widget.prijava),
+            }),
             // Skupina »Več« je vedno skrajno desno (tudi prazna, zaradi nastavitve gumbov).
             IconButton(
               key: const ValueKey('skupina-vec'),

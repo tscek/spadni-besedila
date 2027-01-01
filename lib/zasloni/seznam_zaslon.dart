@@ -380,40 +380,42 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
               if (_vMapi) _razvrscanje(),
               // Ista orodja kot zgoraj pri pesmi (po nastavitvah orodne vrstice), razen tistih, ki so samo za pesem.
               OrodjaSeznama(baza: baza, spil: widget.spil, prijava: widget.prijava),
-              IconButton(
-                tooltip: 'Setliste',
-                icon: const Icon(Icons.queue_music),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SetlisteZaslon(
-                      baza: widget.baza,
-                      prijava: widget.prijava,
-                      spil: widget.spil,
-                      mapa: _pravaMapa ? _mapa : null,
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Osveži iz baze',
-                icon: baza.osvezujem
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.sync),
-                onPressed: baza.osvezujem ? null : _osvezi,
-              ),
-              if (baza.smeTehnik)
-                IconButton(
-                  key: const ValueKey('odpri-tehnika'),
-                  tooltip: 'Tonski tehnik',
-                  icon: const Icon(Icons.headset_mic_outlined),
+              ...Nastavitve.aplikacija.poVrstnemRedu<Widget>({
+                GumbVrha.setliste: IconButton(
+                  tooltip: 'Setliste',
+                  icon: const Icon(Icons.queue_music),
                   onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => TehnikZaslon(baza: baza, prijava: widget.prijava, spil: widget.spil),
+                    MaterialPageRoute(
+                      builder: (_) => SetlisteZaslon(
+                        baza: widget.baza,
+                        prijava: widget.prijava,
+                        spil: widget.spil,
+                        mapa: _pravaMapa ? _mapa : null,
+                      ),
                     ),
                   ),
                 ),
-              RundaGumb(baza: baza),
-              SpilGumb(spil: widget.spil, baza: baza, prijava: widget.prijava),
+                GumbVrha.osvezi: IconButton(
+                  tooltip: 'Osveži iz baze',
+                  icon: baza.osvezujem
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.sync),
+                  onPressed: baza.osvezujem ? null : _osvezi,
+                ),
+                if (baza.smeTehnik)
+                  GumbVrha.tehnik: IconButton(
+                    key: const ValueKey('odpri-tehnika'),
+                    tooltip: 'Tonski tehnik',
+                    icon: const Icon(Icons.headset_mic_outlined),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TehnikZaslon(baza: baza, prijava: widget.prijava, spil: widget.spil),
+                      ),
+                    ),
+                  ),
+                GumbVrha.runda: RundaGumb(baza: baza),
+                GumbVrha.spil: SpilGumb(spil: widget.spil, baza: baza, prijava: widget.prijava),
+              }),
               // Meni ⋮ je vedno skrajno desno.
               PopupMenuButton<String>(
                 onSelected: (v) {

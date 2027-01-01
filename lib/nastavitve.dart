@@ -32,6 +32,18 @@ enum Orodje {
   final Mesto privzeto;
 }
 
+/// Gumbi desno zgoraj (pred ⋮ oziroma ⌄), katerih vrstni red se ureja; administrator ga pošlje vsem.
+enum GumbVrha {
+  setliste('Setliste'),
+  osvezi('Osveži iz baze'),
+  tehnik('Tonski tehnik 🎧'),
+  runda('Runda: ŠPILEJ!! / PAVZA'),
+  spil('Špil (povezava, sledenje)');
+
+  const GumbVrha(this.ime);
+  final String ime;
+}
+
 enum Mesto {
   zgoraj('Zgoraj'),
   spodaj('Spodaj'),
@@ -239,6 +251,7 @@ class Nastavitve extends ChangeNotifier {
   static const _ikoneSeznama = 'ikone_seznama';
   static const _razvrsti = 'razvrsti';
   static const _padajoce = 'razvrsti_padajoce';
+  static const _vrhRed = 'vrh_red';
   static const _minuteOdigrane = 'minute_odigrane';
   static const _spodaj = 'spodnja_vrstica';
   static const _poljaVrste = 'polja_cakalne_vrste';
@@ -564,6 +577,17 @@ class Nastavitve extends ChangeNotifier {
   GumbRunde pavza = const GumbRunde(napis: 'PAVZA', barva: 0xFFD32F2F);
   GumbRunde igranje = const GumbRunde(napis: 'ŠPILEJ!!', barva: 0xFF2E7D32);
 
+  /// Vrstni red gumbov desno zgoraj (seznam in pesem).
+  List<GumbVrha> vrhRed = GumbVrha.values;
+
+  /// Gumbi v nastavljenem vrstnem redu (le tisti, ki jih zaslon ima).
+  List<T> poVrstnemRedu<T>(Map<GumbVrha, T> gumbi) => [for (final g in vrhRed) ?gumbi[g]];
+
+  Future<void> nastaviVrhRed(List<GumbVrha> red) {
+    vrhRed = List.unmodifiable(red);
+    return _shrani((p) => p.setStringList(_vrhRed, [for (final g in red) g.name]));
+  }
+
   /// Kje je posamezno orodje pri pesmi.
   final Map<Orodje, Mesto> orodja = {for (final o in Orodje.values) o: o.privzeto};
 
@@ -583,6 +607,8 @@ class Nastavitve extends ChangeNotifier {
       orodja[o] = Mesto.values.asNameMap()[p.getString('orodje_${o.name}')] ?? o.privzeto;
     }
     pisava = p.getDouble(_pisava) ?? d.pisava;
+    final red = [for (final ime in p.getStringList(_vrhRed) ?? const <String>[]) ?GumbVrha.values.asNameMap()[ime]];
+    vrhRed = List.unmodifiable([...red, ...GumbVrha.values.where((g) => !red.contains(g))]);
     pdfNajprej = p.getBool(_pdfNajprej) ?? d.pdfNajprej;
     pdfCelZaslon = p.getBool(_pdfCelZaslon) ?? d.pdfCelZaslon;
     akordi = p.getBool(_akordi) ?? d.akordi;
@@ -737,7 +763,7 @@ class Nastavitve extends ChangeNotifier {
       const {
         _pisava, _pdfNajprej, _pdfCelZaslon, _akordi, _svetla, _poljaSeznama, _ikoneSeznama, _razvrsti, _padajoce, //
         _minuteOdigrane, _spodaj, _poljaVrste, _zgoraj, _prelom, _oblacek, _oblacki, _barvaZgoraj, _barvaSpodaj,
-        _poljaIskalnika, _razvrstiIskalnik,
+        _poljaIskalnika, _razvrstiIskalnik, _vrhRed,
       }.contains(k) ||
       k.startsWith('orodje_') ||
       k.startsWith(_runda) ||

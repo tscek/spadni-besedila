@@ -72,7 +72,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
         ime: 'Videz',
         ikona: Icons.palette_outlined,
         opis: 'Tema in barva, velikost gumbov, usmeritev, zaslon, utrip tempa',
-        postavke: izberi(['Tema', 'Velikost gumbov', 'Usmeritev', 'Zaslon ostane', 'Utrip tempa']),
+        postavke: izberi(['Tema', 'Velikost gumbov', 'Vrstni red gumbov', 'Usmeritev', 'Zaslon ostane', 'Utrip tempa']),
       ),
       (
         ime: 'Pesem',
@@ -246,6 +246,22 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                   'Ščip na PDF-ju se zapomni za tisto pesem. Pisavo besedila nastavi urednik pri pesmi in je enaka za vse.',
                 ),
                 trailing: TextButton(onPressed: n.ponastaviPovecavePesmi, child: const Text('Ponastavi')),
+              ),
+            ],
+          ),
+          _p(
+            'Vrstni red gumbov zgoraj desno špil runda tonski tehnik setliste osveži',
+            (c) => [
+              ListTile(
+                key: const ValueKey('vrstni-red-vrha'),
+                leading: const Icon(Icons.swap_horiz),
+                title: const Text('Vrstni red gumbov zgoraj'),
+                subtitle: Text(
+                  '${n.vrhRed.map((g) => g.ime.split(' ').first).join(' · ')}'
+                  '${baza.jeAdministrator ? ' (za vse: Pošlji moje nastavitve pogleda vsem)' : ''}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const VrstniRedVrhaZaslon())),
               ),
             ],
           ),
@@ -1402,6 +1418,44 @@ class _TyrosState extends State<_Tyros> {
           onChanged: _shranjujem ? null : (v) => _shrani(kanal: t.kanal, banka: v),
         ),
       ],
+    );
+  }
+}
+
+/// Vrstni red gumbov desno zgoraj (seznam pesmi in pesem); ⋮ in ⌄ ostaneta skrajno desno.
+class VrstniRedVrhaZaslon extends StatelessWidget {
+  const VrstniRedVrhaZaslon({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final n = Nastavitve.aplikacija;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Vrstni red gumbov zgoraj')),
+      body: ListenableBuilder(
+        listenable: n,
+        builder: (context, _) => Column(
+          children: [
+            const ListTile(
+              leading: Icon(Icons.info_outline),
+              title: Text('Povleci za ročaj. Zgoraj je levo, spodaj desno (tik pred ⋮ oziroma ⌄).'),
+              subtitle: Text(
+                'Administrator nastavi in pošlje vsem v Nastavitve → Administrator → Pošlji moje nastavitve pogleda vsem.',
+              ),
+            ),
+            Expanded(
+              child: ReorderableListView(
+                key: const ValueKey('vrh-red-seznam'),
+                onReorderItem: (staro, novo) {
+                  final red = [...n.vrhRed];
+                  red.insert(novo, red.removeAt(staro));
+                  n.nastaviVrhRed(red);
+                },
+                children: [for (final g in n.vrhRed) ListTile(key: ValueKey('vrh-${g.name}'), title: Text(g.ime))],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
