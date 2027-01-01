@@ -5,7 +5,11 @@ import '../nastavitve.dart';
 
 /// Gumba Govori (mikrofon v in-ear) in Poslušaj (zvok z mize v slušalke). Na središču (vodja ob mešalki) ju ni.
 class GovoriGumb extends StatefulWidget {
-  const GovoriGumb({super.key});
+  const GovoriGumb({super.key, this.velik = false, this.navpicno = false});
+
+  /// Velika gumba z napisom (pogled tonskega tehnika); [navpicno] eden pod drugim.
+  final bool velik;
+  final bool navpicno;
 
   @override
   State<GovoriGumb> createState() => _GovoriGumbState();
@@ -65,6 +69,29 @@ class _GovoriGumbState extends State<GovoriGumb> {
       }
       Widget gumb(VrstaGovora v, IconData ikona, String ime) {
         final tece = g.aktivno == v;
+        if (widget.velik) {
+          final barva = tece ? (g.zveza == 'povezano' ? Colors.red : Colors.orange) : null;
+          return SizedBox(
+            height: 56,
+            child: FilledButton.tonalIcon(
+              key: ValueKey('govor-${v.name}'),
+              style: FilledButton.styleFrom(
+                backgroundColor: barva,
+                foregroundColor: barva == null ? null : Colors.white,
+                textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              onPressed: () {
+                _prikazana = null;
+                g.preklopi(v);
+              },
+              onLongPress: _podrobnosti,
+              icon: tece && g.povezujem
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(ikona, size: 26),
+              label: Text(v == VrstaGovora.govori ? 'Govori' : 'Poslušaj'),
+            ),
+          );
+        }
         return IconButton(
           key: ValueKey('govor-${v.name}'),
           tooltip: !g.mogoce
@@ -89,13 +116,24 @@ class _GovoriGumbState extends State<GovoriGumb> {
         );
       }
 
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          gumb(VrstaGovora.govori, Icons.mic, 'Govori v in-ear'),
-          gumb(VrstaGovora.poslusaj, Icons.headphones, 'Poslušaj mizo'),
-        ],
-      );
+      final govori = gumb(VrstaGovora.govori, Icons.mic, 'Govori v in-ear');
+      final poslusaj = gumb(VrstaGovora.poslusaj, Icons.headphones, 'Poslušaj mizo');
+      if (widget.velik && widget.navpicno) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [govori, const SizedBox(height: 8), poslusaj],
+        );
+      }
+      if (widget.velik) {
+        return Row(
+          children: [
+            Expanded(child: govori),
+            const SizedBox(width: 8),
+            Expanded(child: poslusaj),
+          ],
+        );
+      }
+      return Row(mainAxisSize: MainAxisSize.min, children: [govori, poslusaj]);
     },
   );
 }

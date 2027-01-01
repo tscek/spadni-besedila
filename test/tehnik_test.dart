@@ -100,6 +100,21 @@ void main() {
     // Govori in Poslušaj sta tu (brez vodje onemogočena).
     expect(find.byKey(const ValueKey('govor-govori')), findsOneWidget);
     expect(find.byKey(const ValueKey('govor-poslusaj')), findsOneWidget);
+    // Ležeče: orodja in gumba v stolpcu levo, fejderji imajo vso višino.
+    expect(find.byKey(const ValueKey('tehnik-stolpec')), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    // Pokončno: orodna vrstica zgoraj, velika gumba pod njo.
+    t.view.physicalSize = const Size(420, 860);
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(find.byKey(const ValueKey('tehnik-stolpec')), findsNothing);
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(
+      t.getTopLeft(find.byKey(const ValueKey('govor-govori'))).dy,
+      lessThan(t.getTopLeft(find.byKey(const ValueKey('mikser-okno'))).dy),
+    );
+    t.view.physicalSize = const Size(1000, 800);
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('tehnik-vrsta-gumb')));
     await t.pumpAndSettle();
     expect(find.text('V vrsti ni pesmi.'), findsOneWidget);

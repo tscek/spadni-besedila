@@ -97,74 +97,116 @@ class _TehnikZaslonState extends State<TehnikZaslon> {
       final r = Runda.aplikacija;
       final n = Nastavitve.aplikacija;
       final pesem = _trenutna;
+      final runda = r.pavza == null
+          ? const Icon(Icons.timer_outlined)
+          : Container(
+              key: const ValueKey('tehnik-runda'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: ShapeDecoration(
+                color: Color(r.pavza! ? n.pavza.barva : n.igranje.barva),
+                shape: const StadiumBorder(),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(r.pavza! ? Icons.pause : Icons.music_note, size: 18, color: Colors.white),
+                  const SizedBox(width: 4),
+                  const CasRunde(barva: Colors.white),
+                ],
+              ),
+            );
+      final naslov = Text(
+        pesem.isEmpty ? (widget.spil.povezan ? 'Ni odprte pesmi' : 'Iščem vodjo …') : pesem,
+        key: const ValueKey('tehnik-pesem'),
+        overflow: TextOverflow.ellipsis,
+        maxLines: 2,
+      );
+      final orodja = <Widget>[
+        IconButton(
+          key: const ValueKey('tehnik-vrsta-gumb'),
+          tooltip: 'Čakalna vrsta',
+          icon: Badge.count(
+            count: widget.spil.naslednje.length,
+            isLabelVisible: widget.spil.naslednje.isNotEmpty,
+            child: const Icon(Icons.queue_music),
+          ),
+          onPressed: _vrsta,
+        ),
+        IconButton(
+          key: const ValueKey('tehnik-besedilo'),
+          tooltip: 'Besedilo trenutne pesmi',
+          icon: const Icon(Icons.notes),
+          onPressed: _besedilo,
+        ),
+        IconButton(
+          key: const ValueKey('tehnik-nastavitve'),
+          tooltip: 'Nastavitve',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: _nastavitve,
+        ),
+        SpilGumb(spil: widget.spil, baza: widget.baza, prijava: widget.prijava),
+      ];
+      final nazaj = Navigator.of(context).canPop();
+      final lezece = MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
+      if (lezece) {
+        // Ležeče: vse vrstice v stolpcu levo, da imajo fejderji vso višino.
+        return Scaffold(
+          body: SafeArea(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 168,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+                    child: Column(
+                      key: const ValueKey('tehnik-stolpec'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            if (nazaj) const BackButton(),
+                            Flexible(
+                              child: FittedBox(fit: BoxFit.scaleDown, child: runda),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        DefaultTextStyle.merge(style: Theme.of(context).textTheme.titleMedium, child: naslov),
+                        const SizedBox(height: 4),
+                        Wrap(children: orodja),
+                        const Spacer(),
+                        const GovoriGumb(velik: true, navpicno: true),
+                      ],
+                    ),
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                const Expanded(child: MikserOkno(zapri: false)),
+              ],
+            ),
+          ),
+        );
+      }
+      // Pokončno: orodna vrstica zgoraj, pod njo velika gumba Govori in Poslušaj, nato mešalka.
       return Scaffold(
         appBar: AppBar(
           titleSpacing: 12,
           title: Row(
             children: [
-              if (r.pavza case final p?)
-                Container(
-                  key: const ValueKey('tehnik-runda'),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: ShapeDecoration(
-                    color: Color(p ? n.pavza.barva : n.igranje.barva),
-                    shape: const StadiumBorder(),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(p ? Icons.pause : Icons.music_note, size: 18, color: Colors.white),
-                      const SizedBox(width: 4),
-                      const CasRunde(barva: Colors.white),
-                    ],
-                  ),
-                )
-              else
-                const Icon(Icons.timer_outlined),
+              runda,
               const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  pesem.isEmpty ? (widget.spil.povezan ? 'Ni odprte pesmi' : 'Iščem vodjo …') : pesem,
-                  key: const ValueKey('tehnik-pesem'),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+              Flexible(child: naslov),
             ],
           ),
-          actions: [
-            VrsticaOrodij(
-              kljuc: 'orodja-tehnik',
-              rezerva: 200,
-              gumbi: [
-                const GovoriGumb(),
-                IconButton(
-                  key: const ValueKey('tehnik-vrsta-gumb'),
-                  tooltip: 'Čakalna vrsta',
-                  icon: Badge.count(
-                    count: widget.spil.naslednje.length,
-                    isLabelVisible: widget.spil.naslednje.isNotEmpty,
-                    child: const Icon(Icons.queue_music),
-                  ),
-                  onPressed: _vrsta,
-                ),
-                IconButton(
-                  key: const ValueKey('tehnik-besedilo'),
-                  tooltip: 'Besedilo trenutne pesmi',
-                  icon: const Icon(Icons.notes),
-                  onPressed: _besedilo,
-                ),
-                IconButton(
-                  key: const ValueKey('tehnik-nastavitve'),
-                  tooltip: 'Nastavitve',
-                  icon: const Icon(Icons.settings_outlined),
-                  onPressed: _nastavitve,
-                ),
-                SpilGumb(spil: widget.spil, baza: widget.baza, prijava: widget.prijava),
-              ],
-            ),
+          actions: [VrsticaOrodij(kljuc: 'orodja-tehnik', rezerva: 200, gumbi: orodja)],
+        ),
+        body: Column(
+          children: [
+            const Padding(padding: EdgeInsets.fromLTRB(8, 4, 8, 6), child: GovoriGumb(velik: true)),
+            const Expanded(child: MikserOkno(zapri: false)),
           ],
         ),
-        body: const MikserOkno(zapri: false),
       );
     },
   );
