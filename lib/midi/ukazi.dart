@@ -297,6 +297,7 @@ class KnjiznicaMidi {
     this.kanali = const {},
     this.gumbi = const [],
     this.barveKanalov = const {},
+    this.makriMap = const {},
   });
 
   factory KnjiznicaMidi.izTabel(Map<String, dynamic> tabele) {
@@ -323,6 +324,10 @@ class KnjiznicaMidi {
         for (final r in t('MIDI gumbi'))
           if (besedilo(r['Ime']).isNotEmpty) MidiGumb.izVrstice(r),
       ]..sort((a, b) => a.zaporedje.compareTo(b.zaporedje)),
+      makriMap: {
+        for (final r in t('Mape'))
+          if (besedilo(r['Makro ob odprtju']).isNotEmpty) besedilo(r['ID']): besedilo(r['Makro ob odprtju']),
+      },
     );
   }
 
@@ -333,6 +338,9 @@ class KnjiznicaMidi {
 
   /// Barva kanala (0xAARRGGBB), če je nastavljena.
   final Map<int, int> barveKanalov;
+
+  /// Makro ob odprtju vsake pesmi v mapi (ID mape → makro ali ukazi).
+  final Map<String, String> makriMap;
 
   /// Gumbi pri pesmi: najprej splošni, nato gumbi te pesmi.
   List<MidiGumb> gumbiZa(String pesem) => [
@@ -405,11 +413,11 @@ class KnjiznicaMidi {
   static const makroOdprtja = 'Ob odprtju vsake pesmi';
   static const makroZaprtja = 'Ob zaprtju vsake pesmi';
 
-  /// Ukazi ob odprtju pesmi: najprej splošni makro, nato ukaz pesmi (MIDI ob odprtju), uvod (MIDI za uvod)
-  /// in makro ob odprtju.
+  /// Ukazi ob odprtju pesmi: najprej splošni makro, makro mape, nato ukaz pesmi (MIDI ob odprtju),
+  /// uvod (MIDI za uvod) in makro ob odprtju.
   /// Brez [uvod] (gumb Uvodi izklopljen) gre vse razen MIDI za uvod.
   List<PoslaniUkaz> obOdprtju(Pesem p, {bool uvod = true}) => razsiri(
-    '${makro(makroOdprtja)?.ime ?? ''}; '
+    '${makro(makroOdprtja)?.ime ?? ''}; ${makriMap[p.mapa] ?? ''}; '
     '${besedilo(p.vrstica['MIDI ob odprtju'])}; ${uvod ? p.midiZaUvod : ''}; '
     '${besedilo(p.vrstica['Makro ob odprtju'])}',
   );

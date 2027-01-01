@@ -761,10 +761,27 @@ class Baza extends ChangeNotifier {
   Pesem? pesem(String id) => _poId[id];
 
   /// Pesmi v mapi brez arhiviranih; [mapa] null pomeni vse mape.
-  List<Pesem> pesmiMape(String? mapa) => [
-    for (final p in pesmi)
-      if (!p.vArhivu && (mapa == null || p.mapa == mapa)) p,
-  ];
+  List<Pesem> pesmiMape(String? mapa) {
+    final skupna = skupnaPavza;
+    return [
+      for (final p in pesmi)
+        if (!p.vArhivu && (mapa == null || p.mapa == mapa) && (skupna.isEmpty || p.id != skupna)) p,
+    ];
+  }
+
+  /// Skupna pesem za pavzo (ena za vse mape, ni v seznamih); ID v nastavitvah špila zasedbe.
+  String get skupnaPavza => besedilo(_spil['pavza']);
+
+  /// Vrednost Mape.Pavza, ki pomeni skupno pesem za pavzo.
+  static const skupnaOznaka = '*';
+
+  /// Pesem za pavzo v mapi (lastna ali skupna).
+  Pesem? pavzaMape(String mapa) {
+    final id = this.mapa(mapa)?.pavza ?? '';
+    return pesem(id == skupnaOznaka ? skupnaPavza : id);
+  }
+
+  Future<void> shraniSkupnoPavzo(Api api, String id) => _shraniSpil(api, {..._spil, 'pavza': id});
 
   List<Pesem> get arhiv => [
     for (final p in pesmi)

@@ -482,7 +482,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
   /// Pesem za pavzo v mapi, v kateri išče iskalnik (prva izbira v iskalniku).
   Pesem? get _pavza {
     final mapa = widget.mapa == null || widget.mapa == PesemZaslon.vse ? _pesem.mapa : widget.mapa!;
-    return widget.baza.pesem(widget.baza.mapa(mapa)?.pavza ?? '');
+    return widget.baza.pavzaMape(mapa);
   }
 
   /// Pesem playliste je v iskalniku na vrhu in označena le, dokler je še v čakalni vrsti

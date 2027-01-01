@@ -4,6 +4,7 @@ import '../api.dart';
 import '../baza.dart';
 import '../models.dart';
 import 'nastavitve_zaslon.dart' show IzbiraBarve;
+import 'urejanje_pesmi.dart';
 
 /// Ikone, med katerimi se izbira pri mapi (ključ je zapisan v stolpcu Ikona).
 const ikoneMap = <String, IconData>{
@@ -54,6 +55,9 @@ Future<void> urediMapo(BuildContext context, Baza baza, Api api, {Mapa? mapa}) a
   var barva = mapa?.argb;
   var ikona = mapa?.ikona.isNotEmpty ?? false ? mapa!.ikona : 'mapa';
   var pavza = mapa?.pavza ?? '';
+  var makro = mapa?.makro ?? '';
+  final makri = [for (final m in baza.midi.makri) m.ime];
+  if (makro.isNotEmpty && !makri.contains(makro)) makri.insert(0, makro);
   final i = mapa == null ? -1 : baza.mape.indexWhere((m) => m.id == mapa.id);
   final polne = mapa == null ? 0 : steviloVMapi(baza, mapa.id);
   final pesmi = mapa == null ? <Pesem>[] : (baza.pesmiMape(mapa.id)..sort((a, b) => a.naslov.compareTo(b.naslov)));
@@ -129,14 +133,19 @@ Future<void> urediMapo(BuildContext context, Baza baza, Api api, {Mapa? mapa}) a
                         ),
                     ],
                   ),
-                  if (pesmi.isNotEmpty) ...[
+                  if (pesmi.isNotEmpty || baza.skupnaPavza.isNotEmpty || baza.jeAdministrator) ...[
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
+                      key: const ValueKey('mapa-pavza'),
                       initialValue: pavza,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Pesem za pavzo', border: OutlineInputBorder()),
                       items: [
                         const DropdownMenuItem(value: '', child: Text('Brez')),
+                        const DropdownMenuItem(
+                          value: Baza.skupnaOznaka,
+                          child: Text('Skupna pavza (ista za vse mape)'),
+                        ),
                         for (final p in pesmi)
                           DropdownMenuItem(
                             value: p.id,
@@ -145,7 +154,39 @@ Future<void> urediMapo(BuildContext context, Baza baza, Api api, {Mapa? mapa}) a
                       ],
                       onChanged: (v) => pavza = v ?? '',
                     ),
+                    if (baza.jeAdministrator)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const ValueKey('uredi-skupno-pavzo'),
+                          icon: const Icon(Icons.pause_circle_outline),
+                          label: Text(
+                            baza.skupnaPavza.isEmpty ? 'Ustvari skupno pesem za pavzo' : 'Uredi skupno pesem za pavzo',
+                          ),
+                          onPressed: () => urediSkupnoPavzo(context, baza, api),
+                        ),
+                      ),
                   ],
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    key: const ValueKey('mapa-makro'),
+                    initialValue: makro,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Makro ob odprtju vsake pesmi v mapi',
+                      helperText: 'Pošlje se, preden gre MIDI pesmi (npr. nastavitve zvoka za to zvrst)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('Brez')),
+                      for (final m in makri)
+                        DropdownMenuItem(
+                          value: m,
+                          child: Text(m, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (v) => makro = v ?? '',
+                  ),
                   if (mapa != null) ...[
                     const SizedBox(height: 12),
                     Wrap(
@@ -212,6 +253,7 @@ Future<void> urediMapo(BuildContext context, Baza baza, Api api, {Mapa? mapa}) a
             barva: hexBarva(barva),
             ikona: ikona,
             zasedba: mapa?.zasedba ?? baza.zasedba,
+            makro: makro,
           ).vVrstico(),
         );
       case _Dejanje.izbrisi || _Dejanje.izprazni:
@@ -374,4 +416,31 @@ Future<({String zasedba, bool kopija})?> _izberiZasedbo(BuildContext context, Ba
       ),
     ),
   );
+}
+
+/// Skupna pesem za pavzo (ena za vse mape zasedbe): ustvari jo (ni v nobeni mapi) ali odpre urejanje.
+Future<void> urediSkupnoPavzo(BuildContext context, Baza baza, Api api) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context);
+  var p = baza.pesem(baza.skupnaPavza);
+  try {
+    if (p == null) {
+      p = await baza.shraniPesem(api, {
+        'Naslov': 'PAVZA',
+        'Aktivna': true,
+        'Mapa': '',
+        'Skupine': baza.zasedba,
+        'Opombe': 'Skupna pesem za pavzo (vse mape)',
+      });
+      await baza.shraniSkupnoPavzo(api, p.id);
+      await baza.osvezi(api);
+    }
+    await navigator.push(
+      MaterialPageRoute<Pesem>(
+        builder: (_) => UrejanjePesmiZaslon(baza: baza, api: api, pesem: p),
+      ),
+    );
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Skupne pavze ni bilo mogoče urediti: $e')));
+  }
 }

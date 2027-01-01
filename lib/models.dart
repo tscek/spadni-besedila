@@ -309,6 +309,7 @@ class Mapa {
     this.barva = '',
     this.ikona = '',
     this.zasedba = '',
+    this.makro = '',
   });
 
   factory Mapa.izVrstice(Zapis r) => Mapa(
@@ -320,11 +321,15 @@ class Mapa {
     barva: besedilo(r['Barva']),
     ikona: besedilo(r['Ikona']),
     zasedba: besedilo(r['Zasedba']),
+    makro: besedilo(r['Makro ob odprtju']),
   );
 
   final String id;
   final String ime;
   final int vrstniRed;
+
+  /// Makro ali ukazi, ki gredo ob odprtju vsake pesmi v tej mapi (stolpec Makro ob odprtju).
+  final String makro;
 
   /// ID zasedbe, ki ji mapa pripada (prazno: vsem).
   final String zasedba;
@@ -355,6 +360,7 @@ class Mapa {
     'Barva': barva,
     'Ikona': ikona,
     'Zasedba': zasedba,
+    'Makro ob odprtju': makro,
   };
 }
 

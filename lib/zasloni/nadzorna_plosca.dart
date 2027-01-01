@@ -816,7 +816,7 @@ class _Deli {
             baza: baza,
             pesmi: baza.pesmiMape(mapa.isEmpty ? null : mapa),
             mapa: mapa,
-            pavza: baza.pesem(baza.mapa(mapa)?.pavza ?? ''),
+            pavza: baza.pavzaMape(mapa),
             trenutna: pesem,
             vVrsti: {for (final (i, n) in spil.naslednje.indexed) n.pesem: i + 1},
             // Dotik na konec čakalne vrste, pridržanje na prvo mesto (kot povsod).
