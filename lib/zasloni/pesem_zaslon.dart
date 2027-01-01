@@ -42,6 +42,7 @@ import 'urejanje_pesmi.dart';
 import 'tehnik_zaslon.dart';
 import 'youtube.dart';
 import 'celozaslonsko_gumb.dart';
+import '../casovnica.dart';
 
 class PesemZaslon extends StatefulWidget {
   /// Na tej napravi kdo riše ali ureja opombe: obračanje (menjava pesmi in pomik) od drugih počaka,
@@ -379,6 +380,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
     if (_risanje.value) WidgetsBinding.instance.addPostFrameCallback((_) => PesemZaslon.urejam.value = false);
     _risanje.dispose();
     Midi.aplikacija.zaprta(_pesem);
+    IzvajanjeCasovnice.aplikacija.obZaprtju(_pesem.id);
     Predvajanje.uvodi.obZaprtju(_pesem);
     Predvajanje.playback.obZaprtju(_pesem);
     if (Nastavitve.aplikacija.predvajajEfekte) Efekti.aplikacija.obMenjaviPesmi();

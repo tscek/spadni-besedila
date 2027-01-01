@@ -43,6 +43,7 @@ import 'zasloni/pika_spila.dart';
 import 'tempo/poslusanje_tempa.dart';
 import 'luci/obraz_gobo.dart';
 import 'zasloni/obraz_gobo_zaslon.dart' show ObrazGoboVrstica;
+import 'casovnica.dart';
 
 Future<void> main(List<String> argumenti) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -122,6 +123,12 @@ Future<void> main(List<String> argumenti) async {
     ..tempoZvoka = (() => PoslusanjeTempa.aplikacija.bpm)
     ..namigTempa = ((bpm) => PoslusanjeTempa.aplikacija.namig = bpm);
   PoslusanjeTempa.aplikacija.uskladi().ignore();
+  // Časovnica pesmi: ukazi ob playbacku ali ob štartu z nožnim stikalom.
+  IzvajanjeCasovnice.aplikacija
+    ..pesem = baza.pesem
+    ..knjiznica = (() => baza.midi)
+    ..povezi();
+  Midi.aplikacija.casovnica = () => IzvajanjeCasovnice.aplikacija.preklopiRocno(Midi.aplikacija.odprtaPesem?.id);
   // Gobo z obrazom: ukaz z nožnega stikala ali makra gre na napravo s kamero; preset luči ga izklopi.
   ObrazGobo.aplikacija.knjiznica = () => baza.midi;
   ZvokSpila.aplikacija.obrazTu = (kaj) => ObrazGobo.aplikacija.ukaz(kaj).ignore();

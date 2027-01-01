@@ -469,7 +469,8 @@ enum DejanjeMidi {
   glasbaNaslednja('Glasba: naslednja pesem'),
   obrazLevi('Gobo z obrazom: levi gobo'),
   obrazDesni('Gobo z obrazom: desni gobo'),
-  obrazIzklop('Gobo z obrazom: izklop');
+  obrazIzklop('Gobo z obrazom: izklop'),
+  casovnica('Časovnica pesmi ▶/■ (brez playbacka)');
 
   const DejanjeMidi(this.oznaka, [this.gumb = 0, this.fx = 0]);
   final String oznaka;

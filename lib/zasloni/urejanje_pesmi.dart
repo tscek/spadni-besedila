@@ -16,6 +16,7 @@ import 'predogled.dart';
 import 'prijava_zaslon.dart';
 import 'urejanje_uvoda.dart';
 import 'uvoz_besedilosi.dart';
+import 'casovnica_zavihek.dart';
 
 /// Prijava: na Androidu sistemsko okno, v brskalniku zaslon z Googlovim gumbom.
 Future<void> odpriPrijavo(NavigatorState navigator, Prijava prijava) async {
@@ -133,7 +134,13 @@ class _UrejanjePesmiZaslonState extends State<UrejanjePesmiZaslon> with OdprtoUr
 
   late final Map<String, TextEditingController> _vnosi = {
     // Pisava (skupna vsem) se nastavi v predogledu.
-    for (final stolpec in [..._polja.map((p) => p.$1), ..._poljaMidi.map((p) => p.$1), 'Pisava'])
+    for (final stolpec in [
+      ..._polja.map((p) => p.$1),
+      ..._poljaMidi.map((p) => p.$1),
+      'Pisava',
+      'Časovnica',
+      'Playback časi',
+    ])
       stolpec: TextEditingController(text: _zacetna(stolpec))..addListener(_spremenjenaPesem),
   };
 
@@ -372,7 +379,7 @@ class _UrejanjePesmiZaslonState extends State<UrejanjePesmiZaslon> with OdprtoUr
         if (await potrdiOdhod(context)) navigator.pop();
       },
       child: DefaultTabController(
-        length: 5,
+        length: 6,
         initialIndex: widget.zavihek,
         child: Builder(
           builder: (context) => Scaffold(
@@ -404,6 +411,7 @@ class _UrejanjePesmiZaslonState extends State<UrejanjePesmiZaslon> with OdprtoUr
                   Tab(text: 'Predogled'),
                   Tab(text: 'PDF'),
                   Tab(text: 'MIDI'),
+                  Tab(text: 'Časovnica'),
                 ],
               ),
             ),
@@ -427,6 +435,17 @@ class _UrejanjePesmiZaslonState extends State<UrejanjePesmiZaslon> with OdprtoUr
                 ),
                 _pdfji(context),
                 _midi(context),
+                if (widget.pesem case final p?)
+                  CasovnicaZavihek(
+                    baza: widget.baza,
+                    api: widget.api,
+                    pesem: p,
+                    vsebina: _vsebina,
+                    casovnica: _vnosi['Časovnica']!,
+                    casi: _vnosi['Playback časi']!,
+                  )
+                else
+                  const Center(child: Text('Časovnico urejaš, ko pesem shraniš.')),
               ],
             ),
           ),

@@ -149,6 +149,9 @@ class Midi extends ChangeNotifier {
   StreamSubscription<(String, Uint8List)>? _vhodNarocnina;
 
   Pesem? _odprta;
+
+  /// Pesem, ki je odprta na tej napravi (za ukaze ob odprtju in časovnico).
+  Pesem? get odprtaPesem => _odprta;
   KnjiznicaMidi? _knjiznicaOdprte;
   bool _nalozeno = false;
   StreamSubscription<void>? _spremembe;
@@ -251,6 +254,9 @@ class Midi extends ChangeNotifier {
   bool get taktTece => _taktUra != null;
 
   /// Začne pošiljati takt v tempu pesmi (če je vklopljen in ima pesem tempo).
+  /// Časovnica pesmi ▶/■ (nožno stikalo); poveže main.
+  void Function()? casovnica;
+
   /// Gobo z obrazom: 'L', 'D' ali 'stop' (gre na napravo s kamero); poveže main.
   void Function(String kaj)? obraz;
 
@@ -500,6 +506,10 @@ class Midi extends ChangeNotifier {
           return true;
         default:
       }
+    }
+    if (d == DejanjeMidi.casovnica && casovnica != null) {
+      casovnica!();
+      return true;
     }
     if (d == DejanjeMidi.obrazLevi || d == DejanjeMidi.obrazDesni || d == DejanjeMidi.obrazIzklop) {
       obraz?.call(switch (d) {
