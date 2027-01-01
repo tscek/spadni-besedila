@@ -714,26 +714,47 @@ class MidiKnjiznicaZaslon extends StatelessWidget {
                     (KnjiznicaMidi.makroOdprtja, 'Pošlje se ob odprtju vsake pesmi, pred ukazi pesmi.'),
                     (KnjiznicaMidi.makroZaprtja, 'Pošlje se ob zaprtju vsake pesmi, za ukazi pesmi.'),
                   ])
-                    if (k.makro(ime) == null)
+                    // Splošna makra sta vedno na vrhu: »Dodaj …« ali shranjeni makro.
+                    if (k.makro(ime) case final m?)
+                      ListTile(
+                        key: ValueKey('splosni-makro-$ime'),
+                        leading: IkonaKoraka(korak: m.ime, knjiznica: k),
+                        title: Text(m.ime, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(
+                          Midi.aplikacija.obOdprtju
+                              ? [m.koraki.join(' · '), if (m.izhod.isNotEmpty) '→ ${m.izhod}'].join(' · ')
+                              : 'Na tej napravi se ne pošlje: v MIDI nastavitvah vklopi »Ukazi ob odprtju in zaprtju pesmi«.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Midi.aplikacija.obOdprtju
+                              ? null
+                              : TextStyle(color: Theme.of(context).colorScheme.error),
+                        ),
+                        trailing: _gumbPoslji(context, k, m.ime),
+                        onTap: () => _urediMakro(context, m),
+                      )
+                    else
                       ListTile(
                         leading: const Icon(Icons.add),
                         title: Text('Dodaj makro »$ime«'),
                         subtitle: Text(opis),
                         onTap: () => _urediMakro(context, Makro(ime: ime, koraki: const [])),
                       ),
+                  const Divider(height: 8),
                   for (final m in k.makri)
-                    ListTile(
-                      dense: true,
-                      visualDensity: const VisualDensity(vertical: -4),
-                      title: Text(m.ime, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(
-                        [m.koraki.join(' · '), if (m.izhod.isNotEmpty) '→ ${m.izhod}'].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    if (m.ime != KnjiznicaMidi.makroOdprtja && m.ime != KnjiznicaMidi.makroZaprtja)
+                      ListTile(
+                        dense: true,
+                        visualDensity: const VisualDensity(vertical: -4),
+                        title: Text(m.ime, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(
+                          [m.koraki.join(' · '), if (m.izhod.isNotEmpty) '→ ${m.izhod}'].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: _gumbPoslji(context, k, m.ime),
+                        onTap: () => _urediMakro(context, m),
                       ),
-                      trailing: _gumbPoslji(context, k, m.ime),
-                      onTap: () => _urediMakro(context, m),
-                    ),
                 ], 'Ni še makrov.'),
                 _seznam([
                   for (final g in [
