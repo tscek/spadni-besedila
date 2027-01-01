@@ -25,6 +25,7 @@ class SimXr implements PrenosOsc {
     '/ch/01/config/name': 'Tomaž',
     '/ch/02/config/name': 'Matej',
     '/ch/01/config/color': 1,
+    '/ch/01/config/icon': 41,
     for (final t in Trak.vsi) ...{
       t.fejder: 0.75,
       t.vklop: 1,
@@ -439,11 +440,12 @@ void main() {
     await m.preveri();
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(m.povezan, isTrue);
-    for (var i = 0; i < 100 && m.berem; i++) {
+    for (var i = 0; i < 250 && m.berem; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     expect(m.berem, isFalse);
     expect(m.ime(Trak.vsi[0]), 'Tomaž');
+    expect(m.ikona(Trak.vsi[0]), 41);
     expect(m.fejder('/ch/02/mix/fader'), 0.5);
     for (final t in Trak.vsi) {
       expect(m.stanje[t.fejder], isNotNull, reason: t.fejder);

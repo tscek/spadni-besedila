@@ -36,6 +36,9 @@ class Trak {
   String get naslovImena => '$osnova/config/name';
   String get naslovBarve => '$osnova/config/color';
 
+  /// Številka ikone traku na mizi (kot v X Air Edit in Mixing Stationu); samo kanali 1–16.
+  String? get naslovIkone => vrsta == VrstaTraku.kanal ? '$osnova/config/icon' : null;
+
   /// Gain predojačevalca (samo kanali 1–16): 0–1 = −12 … +60 dB.
   String? get gain => vrsta == VrstaTraku.kanal ? '/headamp/${_dv(st)}/gain' : null;
 
@@ -364,6 +367,7 @@ class Mikser extends ChangeNotifier {
     for (final t in Trak.vsi) ...[
       t.naslovImena,
       t.naslovBarve,
+      ?t.naslovIkone,
       t.fejder,
       t.vklop,
       ?t.gain,
@@ -564,6 +568,9 @@ class Mikser extends ChangeNotifier {
     final s = stanje[t.naslovImena]?.toString().trim() ?? '';
     return s.isEmpty ? t.privzetoIme : s;
   }
+
+  /// Številka ikone traku z mize (0 = ni).
+  int ikona(Trak t) => t.naslovIkone == null ? 0 : (stanje[t.naslovIkone] as num?)?.toInt() ?? 0;
 
   /// Barva traku z mešalke (0–15, kot v Mixing Stationu).
   int barva(Trak t) => (stanje[t.naslovBarve] as num?)?.toInt() ?? 0;

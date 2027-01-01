@@ -8,6 +8,7 @@ import '../nastavitve.dart';
 import 'fx_panel.dart';
 import 'govori.dart';
 import 'mikser_nastavitve.dart' show urediPogledMikserja;
+import '../mikser/ikone.dart';
 
 /// Ali je okno mešalke odprto (gumb v orodni vrstici).
 abstract final class MikserPrikaz {
@@ -290,6 +291,7 @@ class _TrakMesalke extends StatelessWidget {
     return _Okvir(
       kljuc: 'trak-${trak.id}',
       ime: m.ime(trak),
+      ikona: ikonaTraka(m.ikona(trak)),
       barva: barva,
       glavni: glavni,
       sirina: sirina,
@@ -417,6 +419,7 @@ class _Okvir extends StatelessWidget {
   const _Okvir({
     required this.kljuc,
     required this.ime,
+    this.ikona,
     required this.barva,
     required this.fejder,
     required this.vrednost,
@@ -428,6 +431,9 @@ class _Okvir extends StatelessWidget {
 
   final String kljuc;
   final String ime;
+
+  /// Ikona traku z mize (null: brez).
+  final IconData? ikona;
   final Color barva;
   final Widget fejder;
   final String vrednost;
@@ -457,16 +463,27 @@ class _Okvir extends StatelessWidget {
               color: barva,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
             ),
-            child: Text(
-              ime,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: ozek ? 10 : 12,
-                fontWeight: FontWeight.bold,
-                color: barva.computeLuminance() > 0.5 ? Colors.black : Colors.white,
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (ikona != null && !ozek) ...[
+                  Icon(ikona, size: 13, color: barva.computeLuminance() > 0.5 ? Colors.black : Colors.white),
+                  const SizedBox(width: 2),
+                ],
+                Flexible(
+                  child: Text(
+                    ime,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: ozek ? 10 : 12,
+                      fontWeight: FontWeight.bold,
+                      color: barva.computeLuminance() > 0.5 ? Colors.black : Colors.white,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           // Mix on zgoraj (ali prazen prostor iste višine), da so fejderji poravnani.
