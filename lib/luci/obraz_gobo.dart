@@ -3,7 +3,7 @@ import 'dart:ui' show Size;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show DeviceOrientation;
+import 'package:flutter/services.dart' show DeviceOrientation, PlatformException;
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 import '../midi/luci.dart';
@@ -152,16 +152,30 @@ class ObrazGobo extends ChangeNotifier {
     if (_delam || _zaznava == null || slika.planes.isEmpty) return;
     _delam = true;
     try {
-      final vhod = InputImage.fromBytes(
-        bytes: slika.planes.first.bytes,
-        metadata: InputImageMetadata(
-          size: Size(slika.width.toDouble(), slika.height.toDouble()),
-          rotation: InputImageRotationValue.fromRawValue(_obrat(opis)) ?? InputImageRotation.rotation270deg,
-          format: InputImageFormat.nv21,
-          bytesPerRow: slika.planes.first.bytesPerRow,
-        ),
-      );
-      final obrazi = await _zaznava!.processImage(vhod);
+      final obrat = _obrat(opis);
+      List<Face> obrazi;
+      if (_prekoBitmape) {
+        obrazi = await _zaznava!.processImage(_sivaBitmapa(slika, obrat));
+      } else {
+        final vhod = InputImage.fromBytes(
+          bytes: slika.planes.first.bytes,
+          metadata: InputImageMetadata(
+            size: Size(slika.width.toDouble(), slika.height.toDouble()),
+            rotation: InputImageRotationValue.fromRawValue(obrat) ?? InputImageRotation.rotation270deg,
+            format: InputImageFormat.nv21,
+            bytesPerRow: slika.planes.first.bytesPerRow,
+          ),
+        );
+        try {
+          obrazi = await _zaznava!.processImage(vhod);
+        } on PlatformException catch (e) {
+          // Na nekaterih napravah ML Kit ne sprejme NV21 bajtov: odslej siva slika (samo svetlost).
+          if (e.code != 'InputImageConverterError') rethrow;
+          _prekoBitmape = true;
+          return;
+        }
+      }
+      napakaZaznave = null;
       final o = obrazi.isEmpty ? null : obrazi.reduce((a, b) => a.boundingBox.width >= b.boundingBox.width ? a : b);
       final yaw = o?.headEulerAngleY, pitch = o?.headEulerAngleX;
       final najden = yaw != null && pitch != null;
@@ -205,6 +219,28 @@ class ObrazGobo extends ChangeNotifier {
       _delam = false;
     }
   }
+
+  /// Rezerva: svetlost (Y) iz NV21 kot siva RGBA slika.
+  static InputImage _sivaBitmapa(CameraImage slika, int obrat) {
+    final y = slika.planes.first.bytes;
+    final w = slika.width, h = slika.height;
+    final vrsta = slika.planes.first.bytesPerRow;
+    final rgba = Uint8List(w * h * 4);
+    var j = 0;
+    for (var r = 0; r < h; r++) {
+      final o = r * vrsta;
+      for (var c = 0; c < w; c++) {
+        final v = y[o + c];
+        rgba[j++] = v;
+        rgba[j++] = v;
+        rgba[j++] = v;
+        rgba[j++] = 255;
+      }
+    }
+    return InputImage.fromBitmap(bitmap: rgba, width: w, height: h, rotation: obrat);
+  }
+
+  bool _prekoBitmape = false;
 
   /// Obrat slike za ML Kit: sprednja kamera + lega naprave (tablica ležeče).
   int _obrat(CameraDescription opis) {
