@@ -1,5 +1,5 @@
 /// V brskalniku posodobitev Windows ni mogoča.
-Future<void> namestiWindows(String url, void Function(int odstotek) napredek) async =>
+Future<void> namestiWindows(String url, void Function(int odstotek) napredek, {bool Function()? preklicano}) async =>
     throw UnsupportedError('Posodobitev Windows ni na voljo v brskalniku');
 
 /// V brskalniku ni namestitve.

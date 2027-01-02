@@ -18,6 +18,7 @@ import 'sestavi_glasbo.dart';
 import 'sestavi_xr.dart';
 import 'urejanje_pesmi.dart';
 import 'tempo_nastavitve.dart';
+import 'vrstica_nastavitve.dart';
 
 /// Barva gumba MIDI po imenu iz baze (prazno: privzeta).
 ButtonStyle? barvaGumba(String barva) {
@@ -429,7 +430,7 @@ class MidiNastavitveZaslon extends StatelessWidget {
     final k = baza.midi;
     return [
       const Divider(),
-      ListTile(
+      VrsticaNastavitve(
         title: Text('Takt v tempu pesmi', style: Theme.of(context).textTheme.titleMedium),
         subtitle: const Text('Ob odprtju pesmi v njenem tempu (Tempo (BPM)). Pesem brez tempa ne pošlje nič.'),
         trailing: DropdownButton<NacinTakta>(
@@ -452,7 +453,7 @@ class MidiNastavitveZaslon extends StatelessWidget {
             child: const Text('Izberi'),
           ),
         ),
-        ListTile(
+        VrsticaNastavitve(
           title: const Text('Pogostost'),
           trailing: DropdownButton<int>(
             value: t.delitelj,
@@ -465,7 +466,7 @@ class MidiNastavitveZaslon extends StatelessWidget {
         ),
       ],
       if (t.nacin == NacinTakta.clock)
-        ListTile(
+        VrsticaNastavitve(
           title: const Text('Izhod za clock'),
           trailing: DropdownButton<String>(
             value: k.izhodi.contains(t.izhod) ? t.izhod : privzetiIzhod,
@@ -474,7 +475,7 @@ class MidiNastavitveZaslon extends StatelessWidget {
           ),
         ),
       if (t.nacin != NacinTakta.izklop)
-        ListTile(
+        VrsticaNastavitve(
           title: const Text('Trajanje'),
           subtitle: Text(
             t.vesCas ? 'Teče, dokler je pesem odprta.' : 'Ob odprtju pesmi ${t.udarcev} udarcev, nato utihne.',
@@ -577,7 +578,7 @@ class MidiNastavitveZaslon extends StatelessWidget {
       nePosiljaj: 'Ne pošiljaj',
     };
     final izbrano = midi.izhodi[izhod] ?? vsePovezane;
-    return ListTile(
+    return VrsticaNastavitve(
       title: Text(izhod),
       trailing: DropdownButton<String>(
         value: moznosti.containsKey(izbrano) ? izbrano : vsePovezane,

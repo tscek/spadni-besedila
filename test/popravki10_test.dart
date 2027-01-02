@@ -219,9 +219,10 @@ void main() {
     );
     expect(prenos.poslano, isEmpty);
     final p = t.getTopLeft(find.byKey(const ValueKey('xy-ploskev')));
-    final g = await t.startGesture(p + const Offset(144, 144));
+    final st = t.getSize(find.byKey(const ValueKey('xy-ploskev'))).width;
+    final g = await t.startGesture(p + Offset(st / 2, st / 2));
     await t.pump(const Duration(milliseconds: 50));
-    await g.moveTo(p + const Offset(287.9, 0.1));
+    await g.moveTo(p + Offset(st - 0.1, 0.1));
     await t.pump(const Duration(milliseconds: 50));
     await g.up();
     await t.pump(const Duration(milliseconds: 50));
@@ -233,7 +234,7 @@ void main() {
     // Druga skupina: pad pošilja samo CC 3 7.
     await t.tap(find.byKey(const ValueKey('xy-skupina-1')));
     await t.pump();
-    final g2 = await t.startGesture(p + const Offset(0.1, 144));
+    final g2 = await t.startGesture(p + Offset(0.1, st / 2));
     await t.pump(const Duration(milliseconds: 50));
     await g2.up();
     await t.pump(const Duration(milliseconds: 50));

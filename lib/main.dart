@@ -21,7 +21,10 @@ import 'zasloni/pesem_zaslon.dart';
 import 'zasloni/prijava_zaslon.dart';
 import 'midi/midi.dart';
 import 'glasba/glasba.dart';
-import 'midi/ukazi.dart' show DejanjeMidi;
+import 'midi/luci.dart';
+import 'stikalo/nozno_stikalo.dart';
+import 'zasloni/stikalo_zaslon.dart';
+import 'midi/ukazi.dart' show DejanjeMidi, VrstaUkaza, privzetiIzhod, razdeliZapis;
 import 'mikser/mikser.dart';
 import 'nastavitve.dart';
 import 'odigrane.dart';
@@ -95,11 +98,14 @@ Future<void> main(List<String> argumenti) async {
   Mikser.aplikacija.smeNeposredno = () =>
       !Config.prekoVodje && (spil.vloga != VlogaSpila.sledilec || Nastavitve.aplikacija.mikserTu);
   Midi.aplikacija.xr = (zapis, samodejno) {
+    // Vse luči skupaj (XY pad, obraz) in vrnitev centra izvede naprava, ki pošilja MIDI.
+    if (Midi.aplikacija.izvediLuci(zapis)) return;
     if (zapis.toUpperCase().startsWith('LUCI OBRAZ')) {
-      // Gobo z obrazom: makro »LUCI obraz L|D|stop« (naprava s kamero na špilu).
-      ZvokSpila.aplikacija.obraz(
-        zapis.substring(10).trim().toUpperCase() == 'STOP' ? 'stop' : zapis.substring(10).trim().toUpperCase(),
-      );
+      // Gobo z obrazom: makro »LUCI obraz L|D|vse|stop«, s »preklop« vklop ali izklop (naprava s kamero).
+      final b = zapis.substring(10).trim().toUpperCase().split(RegExp(r'\s+'));
+      final kaj = b.first == 'STOP' ? 'stop' : b.first;
+      final preklop = b.contains('PREKLOP');
+      ZvokSpila.aplikacija.obraz(preklop && ZvokSpila.aplikacija.obrazVklopljen ? 'stop' : kaj);
       return;
     }
     if (zapis.toUpperCase().startsWith('GLASBA ')) {
@@ -137,6 +143,36 @@ Future<void> main(List<String> argumenti) async {
     ..obPresetuLuci = () {
       if (ZvokSpila.aplikacija.obrazVklopljen) ZvokSpila.aplikacija.obraz('stop');
     };
+  // Nožna stikala s profili (meniji, dolg in dvojni pritisk, para): ukazi kot v makrih ali dejanja aplikacije.
+  final stikala = NoznaStikala.aplikacija;
+  Midi.aplikacija.noznoStikalo = stikala.prejmi;
+  stikala
+    ..izvedi = (zapis) {
+      final midi = <String>[];
+      void poslji() {
+        if (midi.isEmpty) return;
+        ZvokSpila.aplikacija.posljiMidiZapis(midi.join('; '), baza.midi).ignore();
+        midi.clear();
+      }
+
+      for (final del in razdeliZapis(zapis)) {
+        final b = del.split(RegExp(r'\s+'));
+        if (b.first.toUpperCase() == 'DEJANJE' && b.length > 1) {
+          poslji();
+          final d = DejanjeMidi.values.where((x) => x.name.toLowerCase() == b[1].toLowerCase()).firstOrNull;
+          if (d != null) Midi.aplikacija.sprozi(d);
+        } else {
+          midi.add(del);
+        }
+      }
+      poslji();
+    }
+    ..obShrani = (j) => baza.shraniMojoNastavitev(apiZaEfekte(), NoznaStikala.kljuc, j).ignore();
+  stikala.nalozi().then((_) {
+    void izBaze() => stikala.prevzemi(baza.mojeNastavitve[NoznaStikala.kljuc] ?? '');
+    baza.addListener(izBaze);
+    izBaze();
+  }).ignore();
   // Dolg pritisk na gumb zgoraj odpre njegove nastavitve.
   NastavitveGumbov.odpri = (context, kaj) {
     final api = prijava.prijavljen ? Api(prijava.zeton) : null;
@@ -147,6 +183,7 @@ Future<void> main(List<String> argumenti) async {
           NastavitevGumba.mikser => MikserNastavitveZaslon(baza: baza, api: api),
           NastavitevGumba.nadzorna => const NadzornaNastavitveZaslon(),
           NastavitevGumba.midi => MidiNastavitveZaslon(baza: baza),
+          NastavitevGumba.stikalo => NastavitveStikalZaslon(baza: baza),
         },
       ),
     );
@@ -203,10 +240,28 @@ Future<void> main(List<String> argumenti) async {
     final api = apiZaEfekte();
     if (api != null && baza.jeAdministrator) await baza.shraniFx(api, baza.fx.kopija(xy: n));
   };
+  // Shranjeni položaji luči (1–10 in center) so skupni: shrani jih administrator v FX.
+  String izhodLuci(int cc) {
+    for (final u in baza.midi.ukazi) {
+      if (u.kanal == ShranjeneLuci.kanal && u.vrsta == VrstaUkaza.cc && u.stevilka == cc && u.izhod.isNotEmpty) {
+        return u.izhod;
+      }
+    }
+    return privzetiIzhod;
+  }
+
+  Midi.aplikacija.izhodLuci = izhodLuci;
+  Midi.aplikacija.obShraniLuci = (j) {
+    final api = apiZaEfekte();
+    if (api != null && baza.jeAdministrator) {
+      baza.shraniFx(api, baza.fx.kopija(luci: j)).catchError((_) {}).ignore();
+    }
+  };
   var podpisFx = '';
   var xyPoslan = false;
   void obFx() {
     final fx = baza.fx;
+    Midi.aplikacija.prevzemiLuci(fx.luci);
     if (fx.xy case final xy?) {
       Midi.aplikacija.prevzemiXy(xy);
     } else if (baza.jeAdministrator && Midi.aplikacija.xy.nastavljen && !xyPoslan) {
@@ -497,6 +552,19 @@ class SpadniBesedila extends StatelessWidget {
           // Stanje špila, ko gumb Špil ni viden (skrit levo v vrstici ali na zaslonu brez njega).
           Positioned(left: 0, top: 0, child: PikaSpila(spil: spil)),
           const Positioned(left: 0, right: 0, bottom: 0, child: Center(child: ObrazGoboVrstica())),
+          // Pogled nožnega stikala spodaj (pripet ali za 5 s po pritisku).
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Center(
+              child: PogledStikala(
+                nastavitve: () => navigator?.currentState?.push(
+                  MaterialPageRoute<void>(builder: (_) => NastavitveStikalZaslon(baza: baza)),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
       themeMode: switch (Nastavitve.aplikacija.tema) {

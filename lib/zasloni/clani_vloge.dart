@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../baza.dart';
 import '../prijava.dart';
+import 'vrstica_nastavitve.dart';
 
 /// Vloge, ki jih aplikacija pozna (prazno = brez vloge, samo ogled).
 const vlogeClanov = ['', 'Gledalec', 'Tonski tehnik', 'Urejevalec', 'Administrator'];
@@ -60,7 +61,7 @@ class _ClaniVlogeZaslonState extends State<ClaniVlogeZaslon> {
                   const ListTile(title: Text('Član ni v nobeni zasedbi (zasedbe se urejajo v Nastopih).')),
                 for (final z in zasedbe) ...[
                   const Divider(),
-                  ListTile(
+                  VrsticaNastavitve(
                     title: Text(_imeZasedbe(z), style: const TextStyle(fontWeight: FontWeight.bold)),
                     trailing: DropdownButton<String>(
                       key: ValueKey('clan-vloga-$z'),

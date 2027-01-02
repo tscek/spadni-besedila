@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Gumbi zgoraj, ki ob dolgem pritisku odprejo svoje nastavitve.
-enum NastavitevGumba { fx, mikser, nadzorna, midi }
+enum NastavitevGumba { fx, mikser, nadzorna, midi, stikalo }
 
 /// Dolg pritisk na gumb v orodni vrstici odpre njegove nastavitve; zaslone poveže main (baza, prijava).
 class NastavitveGumbov {

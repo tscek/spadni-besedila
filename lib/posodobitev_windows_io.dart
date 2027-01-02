@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// Prenese ZIP nove različice, ga razpakira in z majhnim skriptom PowerShell zamenja datoteke,
 /// ko se aplikacija zapre; nato jo spet zažene. [napredek] dobi odstotke prenosa.
-Future<void> namestiWindows(String url, void Function(int odstotek) napredek) async {
+Future<void> namestiWindows(String url, void Function(int odstotek) napredek, {bool Function()? preklicano}) async {
   final exe = File(Platform.resolvedExecutable);
   final cilj = exe.parent;
   // Aplikacija mora biti v mapi, kamor lahko piše (npr. Dokumenti, ne Program Files).
@@ -21,12 +21,19 @@ Future<void> namestiWindows(String url, void Function(int odstotek) napredek) as
 
   final tmp = await Directory.systemTemp.createTemp('spadni-posodobitev-');
   final zip = File('${tmp.path}${Platform.pathSeparator}nova.zip');
-  final odg = await http.Client().send(http.Request('GET', Uri.parse(url)));
+  final odjemalec = http.Client();
+  final odg = await odjemalec.send(http.Request('GET', Uri.parse(url)));
   if (odg.statusCode != 200) throw Exception('prenos ni uspel (${odg.statusCode})');
   final skupaj = odg.contentLength ?? 0;
   var preneseno = 0;
   final izhod = zip.openWrite();
   await for (final kos in odg.stream) {
+    if (preklicano?.call() ?? false) {
+      await izhod.close();
+      odjemalec.close();
+      await tmp.delete(recursive: true).catchError((_) => tmp);
+      throw const PreklicanaPosodobitev();
+    }
     izhod.add(kos);
     preneseno += kos.length;
     if (skupaj > 0) napredek((preneseno * 100 ~/ skupaj).clamp(0, 99));
@@ -54,6 +61,11 @@ Future<void> namestiWindows(String url, void Function(int odstotek) napredek) as
     mode: ProcessStartMode.detached,
   );
   exit(0);
+}
+
+/// Prenos je preklical uporabnik.
+class PreklicanaPosodobitev implements Exception {
+  const PreklicanaPosodobitev();
 }
 
 /// Dnevnik posodobitve v začasni mapi (za iskanje napak).

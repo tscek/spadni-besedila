@@ -9,6 +9,7 @@ import 'govori.dart';
 import 'mikser_okno.dart';
 import 'orodja.dart' show CasRunde, VrsticaOrodij;
 import 'spil_zaslon.dart' show SledilecZaslon, SpilGumb;
+import 'vrstica_nastavitve.dart';
 
 /// Tonski tehnik: mešalka čez cel zaslon; zgoraj čas runde (samo ogled), trenutna pesem, čakalna vrsta,
 /// besedilo trenutne pesmi, Govori in omejene nastavitve.
@@ -227,7 +228,7 @@ class TehnikNastavitveZaslon extends StatelessWidget {
         appBar: AppBar(title: const Text('Nastavitve')),
         body: ListView(
           children: [
-            ListTile(
+            VrsticaNastavitve(
               leading: const Icon(Icons.palette_outlined),
               title: const Text('Videz'),
               trailing: DropdownButton<TemaAplikacije>(

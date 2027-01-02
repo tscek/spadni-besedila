@@ -19,6 +19,7 @@ import 'midi_zaslon.dart';
 import 'mikser_okno.dart';
 import 'snemanje_zaslon.dart';
 import 'nastavitve_gumbov.dart';
+import 'stikalo_zaslon.dart' show StikaloGumb;
 
 /// Majhna ikona Bluetooth: modra, ko je povezana vsaj ena naprava Bluetooth MIDI. Dotik odpre nastavitve MIDI.
 class BluetoothIkona extends StatelessWidget {
@@ -498,6 +499,7 @@ class OrodjaSeznama extends StatelessWidget {
             Orodje.ura => [const Ura()],
             Orodje.xyPad when fxSmiseln(baza) => [const FxGumb()],
             Orodje.mikser => [const MikserGumb()],
+            Orodje.stikalo when StikaloGumb.smiseln => [const StikaloGumb()],
             Orodje.uvodi when uvodiSmiselni => [const UhoGumb()],
             _ => const <Widget>[],
           },

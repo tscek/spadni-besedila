@@ -82,7 +82,7 @@ class ObrazGobo extends ChangeNotifier {
 
   static bool get mogoce => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// 'L' ali 'D', ko teče.
+  /// 'L', 'D' ali 'V' (vse luči), ko teče.
   String? stran;
   String? napaka;
 
@@ -111,8 +111,9 @@ class ObrazGobo extends ChangeNotifier {
 
   /// Ukaz z druge naprave ali nožnega stikala.
   Future<void> ukaz(String kaj) async {
-    final k = kaj.trim().toUpperCase();
-    if (k == 'L' || k == 'D') {
+    var k = kaj.trim().toUpperCase();
+    if (k == 'VSE') k = 'V';
+    if (k == 'L' || k == 'D' || k == 'V') {
       if (!Nastavitve.aplikacija.kameraGobo || !mogoce) return;
       if (stran == k) return;
       await ustavi();
@@ -264,6 +265,11 @@ class ObrazGobo extends ChangeNotifier {
   void _poslji((int, int) xy) {
     final k = knjiznica?.call();
     final s = stran;
+    if (s == 'V') {
+      // Vse gibljive luči skupaj (med presetom prek centra); izvede naprava, ki pošilja MIDI.
+      ZvokSpila.aplikacija.posljiMidi([PoslaniUkaz(MidiUkaz.xr('LUCI vse ${xy.$1} ${xy.$2}'), '')], surovo: true);
+      return;
+    }
     if (k != null && s != null) {
       if (skupinaGoba(Midi.aplikacija.xy.skupine, s) case final sk?) {
         final ux = ukazDrsnika(k, sk.x, xy.$1), uy = ukazDrsnika(k, sk.y, xy.$2);

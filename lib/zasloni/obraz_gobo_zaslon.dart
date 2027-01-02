@@ -5,6 +5,7 @@ import '../luci/obraz_gobo.dart';
 import '../midi/midi.dart';
 import '../nastavitve.dart';
 import 'xy_pad.dart' show XySlikar;
+import 'vrstica_nastavitve.dart';
 
 /// Nastavitve gobo z obrazom (naprava s kamero, Android).
 class NastavitveObrazGobo extends StatelessWidget {
@@ -23,8 +24,8 @@ class NastavitveObrazGobo extends StatelessWidget {
             secondary: const Icon(Icons.face_retouching_natural),
             title: const Text('Kamera za gobo (obraz)'),
             subtitle: const Text(
-              'Ko pride ukaz z nožnega stikala ali makra »LUCI obraz L« / »LUCI obraz D«, sprednja kamera te '
-              'naprave spremlja tvojo glavo in premika levi ali desni gobo. Kamor gledaš ob vklopu, je sredina. '
+              'Ko pride ukaz z nožnega stikala ali makra »LUCI obraz L« / »D« / »vse«, sprednja kamera te '
+              'naprave spremlja tvojo glavo in premika levi ali desni gobo ali vse luči. Kamor gledaš ob vklopu, je sredina. '
               'Izklopi se z naslednjim presetom luči ali »LUCI obraz stop«.',
             ),
             value: n.kameraGobo,
@@ -35,7 +36,7 @@ class NastavitveObrazGobo extends StatelessWidget {
           ),
           if (n.kameraGobo) ...[
             SwitchListTile(title: const Text('Obrni levo-desno'), value: n.goboObrniX, onChanged: n.nastaviGoboObrniX),
-            ListTile(
+            VrsticaNastavitve(
               title: const Text('Občutljivost'),
               subtitle: Text('Za ${n.goboRazpon.round()}° obrata glave do roba (manj = bolj občutljivo)'),
               trailing: SizedBox(
@@ -49,7 +50,7 @@ class NastavitveObrazGobo extends StatelessWidget {
                 ),
               ),
             ),
-            ListTile(
+            VrsticaNastavitve(
               title: const Text('Glajenje'),
               subtitle: Text(
                 n.goboGlajenje >= 0.95
@@ -85,6 +86,11 @@ class NastavitveObrazGobo extends StatelessWidget {
                     key: const ValueKey('gobo-preizkusi-d'),
                     onPressed: () => o.ukaz('D'),
                     child: const Text('Preizkusi desni'),
+                  ),
+                  OutlinedButton(
+                    key: const ValueKey('gobo-preizkusi-v'),
+                    onPressed: () => o.ukaz('V'),
+                    child: const Text('Vse luči'),
                   ),
                   if (o.stran != null) ...[
                     OutlinedButton.icon(
@@ -126,8 +132,12 @@ class PreizkusObrazGobo extends StatelessWidget {
           ? 'Ni obraza: poglej v sprednjo kamero'
           : !o.umerjeno
           ? 'Obraz najden, določam sredino …'
-          : 'Obraz najden · ${o.stran == 'L' ? 'levi' : 'desni'} gobo';
-      final skupina = o.stran == null ? null : skupinaGoba(Midi.aplikacija.xy.skupine, o.stran!);
+          : 'Obraz najden · ${switch (o.stran) {
+              'L' => 'levi gobo',
+              'D' => 'desni gobo',
+              _ => 'vse luči',
+            }}';
+      final skupina = o.stran == null || o.stran == 'V' ? null : skupinaGoba(Midi.aplikacija.xy.skupine, o.stran!);
       return Padding(
         key: const ValueKey('gobo-preizkus'),
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -190,7 +200,9 @@ class PreizkusObrazGobo extends StatelessWidget {
               style: tema.textTheme.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
             Text(
-              skupina == null
+              o.stran == 'V'
+                  ? 'Pošilja na vse luči (med presetom premika center, ki se ob naslednjem presetu vrne)'
+                  : skupina == null
                   ? 'Pošilja na GOBO ${o.stran ?? ''} (kanal 6). Za svoje osi dodaj v XY pad skupino »Levi gobo« / »Desni gobo«.'
                   : 'Pošilja na XY pad »${skupina.ime}«: ${skupina.x} / ${skupina.y}',
               style: tema.textTheme.bodySmall,
@@ -229,7 +241,7 @@ class ObrazGoboVrstica extends StatelessWidget {
                   const Icon(Icons.face, color: Colors.white, size: 18),
                   const SizedBox(width: 6),
                   Text(
-                    'Gobo ${o.stran} z obrazom',
+                    o.stran == 'V' ? 'Luči z obrazom' : 'Gobo ${o.stran} z obrazom',
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                   ),
                   IconButton(

@@ -9,6 +9,7 @@ import '../nastavitve.dart';
 import 'midi_zaslon.dart' show izberiMidi;
 import 'mikser_okno.dart' show imePogleda;
 import 'sestavi_xr.dart';
+import 'vrstica_nastavitve.dart';
 
 /// Nastavitve → Mešalka XR18: naslov IP (na vodji), moj AUX, trakovi v oknu, virtualni DCA-ji in ukazi XR.
 class MikserNastavitveZaslon extends StatefulWidget {
@@ -206,7 +207,7 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
               onChanged: n.nastaviMikserTu,
             ),
             const Divider(),
-            ListTile(
+            VrsticaNastavitve(
               title: const Text('Čas prehoda v ukazih XR'),
               subtitle: const Text(
                 'Fejderji, pošiljanja, gain in iDCA iz makrov se premikajo postopno. '
@@ -314,7 +315,7 @@ class _MikserNastavitveZaslonState extends State<MikserNastavitveZaslon> {
                   ),
               ],
             ),
-            ListTile(
+            VrsticaNastavitve(
               title: const Text('Širina trakov'),
               subtitle: const Text('Fit: vsi trakovi zavihka na zaslon, naj jih bo 1 ali 16'),
               trailing: DropdownButton<int>(

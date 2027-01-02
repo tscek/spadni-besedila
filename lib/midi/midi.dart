@@ -341,9 +341,18 @@ class Midi extends ChangeNotifier {
 
   Future<void> _zazeni() async {
     _spremembe ??= _prenos.spremembe.listen((_) => osveziNaprave());
-    _vhodNarocnina ??= _prenos.prejeto.listen((p) => prejeto(p.$2));
+    _vhodNarocnina ??= _prenos.prejeto.listen((p) => prejeto(p.$2, naprava: p.$1));
+    // Bluetooth stikalo, prižgano kasneje: shranjene naprave, ki niso povezane, išče vsakih 30 s.
+    _ponovnoIsci ??= Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!vklopljen || iscem || shranjeneNaprave.isEmpty) return;
+      final povezane = naprave.where((n) => n.povezana).map((n) => n.ime).toSet();
+      if (shranjeneNaprave.every(povezane.contains)) return;
+      unawaited(isci(trajanje: const Duration(seconds: 8)));
+    });
     await isci();
   }
+
+  Timer? _ponovnoIsci;
 
   Future<void> osveziNaprave() async {
     try {
@@ -448,10 +457,25 @@ class Midi extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Nožna stikala s profili (meniji, dolg pritisk …): vrne true, če je ukaz njen; nastavi main.
+  bool Function(List<int> bajti, String naprava)? noznoStikalo;
+
   /// Prejet ukaz z MIDI naprave.
-  void prejeto(List<int> bajti) {
+  void prejeto(List<int> bajti, {String naprava = ''}) {
     if (!vklopljen) return;
     aktivnostVhoda.value++;
+    if (noznoStikalo?.call(bajti, naprava) ?? false) {
+      _vMonitor(
+        ZapisMonitorja(
+          DateTime.now(),
+          true,
+          bajti.map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase()).join(' '),
+          [naprava],
+        ),
+      );
+      notifyListeners();
+      return;
+    }
     final s = sprozilecIz(bajti);
     // Spust pedala: samo za »drži za govor« (pri učenju se ne šteje).
     if (s == null && ucim == null && !ucimStikalo) {
@@ -511,10 +535,14 @@ class Midi extends ChangeNotifier {
       casovnica!();
       return true;
     }
-    if (d == DejanjeMidi.obrazLevi || d == DejanjeMidi.obrazDesni || d == DejanjeMidi.obrazIzklop) {
+    if (d == DejanjeMidi.obrazLevi ||
+        d == DejanjeMidi.obrazDesni ||
+        d == DejanjeMidi.obrazVse ||
+        d == DejanjeMidi.obrazIzklop) {
       obraz?.call(switch (d) {
         DejanjeMidi.obrazLevi => 'L',
         DejanjeMidi.obrazDesni => 'D',
+        DejanjeMidi.obrazVse => 'V',
         _ => 'stop',
       });
       return obraz != null;
@@ -529,6 +557,56 @@ class Midi extends ChangeNotifier {
     }
     for (final p in _prejemniki.reversed.toList()) {
       if (p(d)) return true;
+    }
+    return false;
+  }
+
+  /// Izhod ukaza luči s to številko CC (iz knjižnice; nastavi main).
+  String Function(int cc) izhodLuci = (_) => privzetiIzhod;
+
+  /// Shranjeni položaji luči so skupni (FX v bazi); nastavi main.
+  void Function(String json)? obShraniLuci;
+
+  void shraniLuci() {
+    final j = luci.vJson();
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString(_kljucLuci, j)));
+    obShraniLuci?.call(j);
+  }
+
+  /// Shranjeni položaji iz baze.
+  void prevzemiLuci(String json) {
+    if (json.isEmpty || json == luci.vJson()) return;
+    luci.izJson(json);
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString(_kljucLuci, json)));
+  }
+
+  void _posljiSurovoLuci(List<PoslaniUkaz> ukazi) {
+    for (final u in ukazi) {
+      posljiSurovo(u.ukaz.bajti, u.izhod);
+      luci.zabelezi(u);
+    }
+    if (ukazi.isNotEmpty) aktivnostIzhoda.value++;
+  }
+
+  /// Izvede »LUCI vse X Y« ali »LUCI sredina« na tej napravi (pošilja MIDI); false pri drugih ukazih.
+  bool izvediLuci(String zapis) {
+    final d = zapis.trim().split(RegExp(r'\s+'));
+    if (d.length < 2 || d[0].toUpperCase() != 'LUCI') return false;
+    switch (d[1].toLowerCase()) {
+      case 'vse' when d.length >= 4:
+        final x = int.tryParse(d[2]), y = int.tryParse(d[3]);
+        if (x == null || y == null) return true;
+        final ukazi = luci.ukaziVse(x, y, izhodLuci);
+        // Med presetom se center premakne le začasno: pravi center ostane shranjen.
+        for (final u in ukazi) {
+          posljiSurovo(u.ukaz.bajti, u.izhod);
+          if (!luci.presetTece) luci.zabelezi(u);
+        }
+        aktivnostIzhoda.value++;
+        return true;
+      case 'sredina':
+        _posljiSurovoLuci(luci.ukaziSredina(izhodLuci, vedno: true));
+        return true;
     }
     return false;
   }
@@ -560,10 +638,15 @@ class Midi extends ChangeNotifier {
     // Ukazi za mešalko gredo prek OSC (tudi brez MIDI); iPad jih pošlje vodji skupaj z MIDI.
     if (prekoVodje == null && ukazi.any((u) => u.ukaz.xr != null)) {
       for (final u in ukazi.where((u) => u.ukaz.xr != null)) {
+        if (izvediLuci(u.ukaz.xr!)) {
+          _zapisi(u, knjiznica, const ['luči']);
+          continue;
+        }
         if (ShranjeneLuci.razcleni(u.ukaz.xr!) case (final shrani, final mesto)) {
           if (shrani) {
-            luci.shrani(mesto);
-            unawaited(SharedPreferences.getInstance().then((p) => p.setString(_kljucLuci, luci.vJson())));
+            final del = ShranjeneLuci.delShranjevanja(u.ukaz.xr!);
+            luci.shrani(mesto, cc: del.cc, skupine: del.skupine);
+            shraniLuci();
             _zapisi(u, knjiznica, const ['luči']);
           } else {
             await poslji(luci.ukaziZa(mesto), knjiznica: knjiznica, samodejno: samodejno);
@@ -592,7 +675,11 @@ class Midi extends ChangeNotifier {
         }
       }
       luci.zabelezi(u);
-      if (ShranjeneLuci.jePreset(u)) obPresetuLuci?.call();
+      if (ShranjeneLuci.jePreset(u)) {
+        obPresetuLuci?.call();
+        // Gumb Vse je med presetom premaknil center: nov preset gre spet okoli pravega centra.
+        if (luci.centerPremaknjen) _posljiSurovoLuci(luci.ukaziSredina(izhodLuci));
+      }
       _zapisi(u, knjiznica, [for (final n in cilji) n.ime]);
       // Majhen presledek, da naprave Bluetooth ne izgubijo ukazov.
       await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -678,6 +765,7 @@ class Midi extends ChangeNotifier {
   @override
   void dispose() {
     ustaviTakt();
+    _ponovnoIsci?.cancel();
     _spremembe?.cancel();
     _vhodNarocnina?.cancel();
     super.dispose();

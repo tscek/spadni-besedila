@@ -634,7 +634,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('mesto-youtube')),
       100,
-      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).last,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down),
+          )
+          .last,
     );
     await tester.ensureVisible(find.byKey(const ValueKey('mesto-youtube')));
     await tester.pumpAndSettle();

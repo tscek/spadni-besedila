@@ -10,6 +10,7 @@ import '../efekti.dart';
 import '../nastavitve.dart';
 import '../uvodi.dart';
 import 'urejanje_uvoda.dart' show vrstaZvoka;
+import 'vrstica_nastavitve.dart';
 
 /// Zvočni efekti: nastavitve te naprave in knjižnica (ureja administrator).
 class EfektiZaslon extends StatefulWidget {
@@ -239,7 +240,7 @@ class _EfektiZaslonState extends State<EfektiZaslon> {
               setState(() {});
             },
           ),
-          ListTile(
+          VrsticaNastavitve(
             title: const Text('Playback med FX'),
             subtitle: const Text('Dokler igra efekt, se playback pesmi na tej napravi utiša na izbrano glasnost.'),
             trailing: DropdownButton<int>(

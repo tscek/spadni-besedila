@@ -43,6 +43,8 @@ import 'tehnik_zaslon.dart';
 import 'youtube.dart';
 import 'celozaslonsko_gumb.dart';
 import '../casovnica.dart';
+import 'vrstica_nastavitve.dart';
+import 'stikalo_zaslon.dart' show StikaloGumb;
 
 class PesemZaslon extends StatefulWidget {
   /// Na tej napravi kdo riše ali ureja opombe: obračanje (menjava pesmi in pomik) od drugih počaka,
@@ -1008,6 +1010,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
       Orodje.ura => [const Ura()],
       Orodje.xyPad when fxSmiseln(widget.baza) => [const FxGumb()],
       Orodje.mikser => [const MikserGumb()],
+      Orodje.stikalo when StikaloGumb.smiseln => [const StikaloGumb()],
       Orodje.uvodi when uvodiSmiselni => [UhoGumb(pesem: widget.pesem.id)],
       Orodje.playback when _pesem.playback.isNotEmpty && ZvokSpila.aplikacija.lahkoPlayback => [
         ListenableBuilder(
@@ -1114,7 +1117,7 @@ class _PesemZaslonState extends State<PesemZaslon> {
               children: [
                 for (final o in Orodje.values)
                   if (o != Orodje.spil && o != Orodje.runda)
-                    ListTile(
+                    VrsticaNastavitve(
                       contentPadding: EdgeInsets.zero,
                       title: Text(o.kratko),
                       trailing: DropdownButton<Mesto>(

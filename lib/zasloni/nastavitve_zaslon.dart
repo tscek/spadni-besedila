@@ -26,6 +26,8 @@ import 'tipkovnica_zaslon.dart';
 import 'nadzorna_plosca.dart' show NadzornaNastavitveZaslon;
 import '../luci/obraz_gobo.dart' show ObrazGobo;
 import 'obraz_gobo_zaslon.dart';
+import 'vrstica_nastavitve.dart';
+import 'stikalo_zaslon.dart' show NastavitveStikalZaslon, barvaStikala;
 
 /// Ena nastavitev: besedilo za iskanje in gradnja vrstice (ali več vrstic).
 typedef _Postavka = ({String iskanje, List<Widget> Function(BuildContext context) vrstice});
@@ -165,7 +167,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
           _p(
             'Tema svetla temna črna barva poudarka',
             (c) => [
-              ListTile(
+              VrsticaNastavitve(
                 title: const Text('Tema'),
                 trailing: DropdownButton<TemaAplikacije>(
                   key: const ValueKey('tema'),
@@ -271,7 +273,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
           _p(
             'Velikost gumbov orodna vrstica večji',
             (c) => [
-              ListTile(
+              VrsticaNastavitve(
                 title: const Text('Velikost gumbov'),
                 subtitle: const Text('Gumbi v orodni vrstici (iskanje, Špil …), za lažje tapkanje na tej napravi'),
                 trailing: DropdownButton<double>(
@@ -290,7 +292,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
             'Geste tap dva prsta trije prsti rob pridržanje',
             (c) => [
               for (final g in Gesta.values)
-                ListTile(
+                VrsticaNastavitve(
                   title: Text(g.ime),
                   subtitle: g == Gesta.triPrsti
                       ? const Text('Na nekaterih napravah ima sistem svojo gesto s tremi prsti')
@@ -310,7 +312,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
           _p(
             'Usmeritev zaslona pokončno ležeče',
             (c) => [
-              ListTile(
+              VrsticaNastavitve(
                 title: const Text('Usmeritev zaslona'),
                 subtitle: const Text('Zaklep na tej napravi (Android; na iPadu v nadzornem centru)'),
                 trailing: DropdownButton<Usmeritev>(
@@ -363,7 +365,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
               // Runda in Špil sta vedno desno zgoraj (pred ⌄ pri pesmi in pred ⋮ na seznamu).
               for (final o in Orodje.values)
                 if (o != Orodje.spil && o != Orodje.runda)
-                  ListTile(
+                  VrsticaNastavitve(
                     title: Text(o.opis),
                     trailing: DropdownButton<Mesto>(
                       value: n.mesto(o),
@@ -384,7 +386,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                 ),
               ),
               for (final (i, ime) in [(0, 'Levo'), (1, 'Sredina'), (2, 'Desno')])
-                ListTile(
+                VrsticaNastavitve(
                   title: Text(ime),
                   trailing: DropdownButton<InfoVrstice>(
                     value: n.zgoraj[i],
@@ -459,7 +461,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                 subtitle: Text('Trije deli; prazni se umaknejo. Iskanje je vedno desno'),
               ),
               for (final (i, ime) in [(0, 'Levo'), (1, 'Sredina'), (2, 'Desno')])
-                ListTile(
+                VrsticaNastavitve(
                   title: Text(ime),
                   trailing: DropdownButton<InfoVrstice>(
                     value: n.spodaj[i],
@@ -541,7 +543,7 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
           _p(
             'Pesem je odigrana ko je odprta dnevnik igranja minute',
             (c) => [
-              ListTile(
+              VrsticaNastavitve(
                 title: const Text('Pesem je odigrana, ko je odprta'),
                 subtitle: const Text(
                   'Siva ikona predvajanja na vseh seznamih (velja 12 ur); takrat gre pesem tudi v dnevnik igranja',
@@ -682,6 +684,20 @@ class _NastavitveZaslonState extends State<NastavitveZaslon> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () =>
                     Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => MidiNastavitveZaslon(baza: baza))),
+              ),
+            ],
+          ),
+          _p(
+            'Nožna stikala profil meniji gumbi pedal Chocolate',
+            (c) => [
+              ListTile(
+                key: const ValueKey('nastavitve-stikala'),
+                leading: const Icon(Icons.gamepad_outlined, color: barvaStikala),
+                title: const Text('Nožna stikala'),
+                subtitle: const Text('Profili, meniji, dolg in dvojni pritisk, pari gumbov, pogled spodaj'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => NastavitveStikalZaslon(baza: baza))),
               ),
             ],
           ),
@@ -1415,7 +1431,7 @@ class _TyrosState extends State<_Tyros> {
     final t = widget.baza.tyros;
     return Column(
       children: [
-        ListTile(
+        VrsticaNastavitve(
           leading: const Icon(Icons.piano_outlined),
           title: const Text('Tyros: MIDI kanal'),
           subtitle: const Text(

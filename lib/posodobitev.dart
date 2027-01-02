@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:ota_update/ota_update.dart';
@@ -87,24 +89,46 @@ class Posodobitev extends ChangeNotifier {
     }
   }
 
+  StreamSubscription<OtaEvent>? _ota;
+  bool _preklici = false;
+
+  /// Prekliče prenos, ki teče (križec ob napredku).
+  Future<void> preklici() async {
+    if (napredek == null) return;
+    _preklici = true;
+    napredek = null;
+    napaka = null;
+    notifyListeners();
+    if (!_windows) {
+      await _ota?.cancel();
+      _ota = null;
+      try {
+        await OtaUpdate().cancel();
+      } catch (_) {}
+    }
+  }
+
   void namesti() {
     final url = _url;
     if (url == null || napredek != null) return;
     napaka = null;
     napredek = 0;
+    _preklici = false;
     notifyListeners();
     if (_windows) {
       namestiWindows(url, (n) {
+        if (_preklici) return;
         napredek = n;
         notifyListeners();
-      }).catchError((Object e) {
+      }, preklicano: () => _preklici).catchError((Object e) {
+        if (_preklici) return;
         napredek = null;
         napaka = 'Posodobitev ni uspela: $e';
         notifyListeners();
       });
       return;
     }
-    OtaUpdate()
+    _ota = OtaUpdate()
         .execute(url, destinationFilename: 'spadni-besedila.apk')
         .listen(
           (dogodek) {

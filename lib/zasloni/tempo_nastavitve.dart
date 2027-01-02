@@ -6,6 +6,7 @@ import 'package:record/record.dart';
 import '../nastavitve.dart';
 import '../tempo/poslusanje_tempa.dart';
 import 'utrip_tempa.dart';
+import 'vrstica_nastavitve.dart';
 
 /// Vir tempa za takt: tempo pesmi (Tempo (BPM)) ali zaznan iz zvoka (AUX na mizi → USB → ta računalnik).
 class VirTempa extends StatefulWidget {
@@ -29,7 +30,7 @@ class _VirTempaState extends State<VirTempa> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
+          VrsticaNastavitve(
             title: const Text('Vir tempa'),
             subtitle: Text(
               n.tempoIzZvoka
@@ -79,7 +80,7 @@ class _VirTempaState extends State<VirTempa> {
                 );
               },
             ),
-            ListTile(
+            VrsticaNastavitve(
               title: const Text('Kanal'),
               trailing: SegmentedButton<int>(
                 showSelectedIcon: false,

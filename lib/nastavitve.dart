@@ -21,6 +21,7 @@ enum Orodje {
   uvodi('Uvodi ob odprtju pesmi: MIDI in zvok (vklop in izklop)', 'Uvodi', Mesto.skupina),
   xyPad('FX: zvočni efekti in XY pad', 'FX', Mesto.zgoraj),
   mikser('Mešalka XR18 (fejderji, mute, mix on, AUX)', 'Mešalka', Mesto.zgoraj),
+  stikalo('Nožno stikalo (pogled gumbov in menijev)', 'Stikalo', Mesto.zgoraj),
   playback('Playback ▶/■ (če ga ima pesem)', 'Playback', Mesto.skupina),
   youtube('YouTube (če ima pesem povezavo)', 'YouTube', Mesto.skupina);
 

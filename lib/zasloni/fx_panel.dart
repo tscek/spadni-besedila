@@ -165,12 +165,7 @@ class _XyPolovica extends StatelessWidget {
     color: Theme.of(context).colorScheme.surface,
     child: Stack(
       children: [
-        Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: SizedBox(width: 320, child: XyPad(knjiznica: baza.midi)),
-          ),
-        ),
+        Positioned.fill(child: XyPad(knjiznica: baza.midi)),
         Positioned(
           top: 4,
           right: 4,

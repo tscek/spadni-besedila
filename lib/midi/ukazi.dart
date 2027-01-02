@@ -469,6 +469,7 @@ enum DejanjeMidi {
   glasbaNaslednja('Glasba: naslednja pesem'),
   obrazLevi('Gobo z obrazom: levi gobo'),
   obrazDesni('Gobo z obrazom: desni gobo'),
+  obrazVse('Obraz: vse luči skupaj'),
   obrazIzklop('Gobo z obrazom: izklop'),
   casovnica('Časovnica pesmi ▶/■ (brez playbacka)');
 

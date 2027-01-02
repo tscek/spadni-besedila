@@ -250,7 +250,7 @@ class GumbFx {
 /// Skupna postavitev FX panela in XY pada (ureja administrator, vidijo jo vsi).
 @immutable
 class PostavitevFx {
-  const PostavitevFx({this.gumbi = const [], this.strani = 1, this.xy});
+  const PostavitevFx({this.gumbi = const [], this.strani = 1, this.xy, this.luci = ''});
 
   factory PostavitevFx.izBesedila(String s) {
     if (s.trim().isEmpty) return const PostavitevFx();
@@ -263,6 +263,7 @@ class PostavitevFx {
         ],
         strani: ((j['strani'] as num?)?.toInt() ?? 1).clamp(1, najvecStrani),
         xy: j['xy'] is Map ? NastavitveXy.izJson((j['xy'] as Map).cast<String, dynamic>()) : null,
+        luci: j['luci'] is Map ? jsonEncode(j['luci']) : '',
       );
     } catch (_) {
       return const PostavitevFx();
@@ -280,6 +281,9 @@ class PostavitevFx {
 
   /// Skupni XY pad (null = še ni nastavljen skupno).
   final NastavitveXy? xy;
+
+  /// Shranjeni položaji luči 1–10 in center (JSON ShranjeneLuci), skupni vsem.
+  final String luci;
 
   GumbFx? gumb(String id) => gumbi.where((g) => g.id == id).firstOrNull;
 
@@ -300,8 +304,12 @@ class PostavitevFx {
   /// Gumbi po vrstnem redu (za nožno stikalo FX 1, 2, …): trenutna stran, nato naslednje.
   List<GumbFx> poVrsti(int stran, String? pesem) => [for (var m = 0; m < naStran; m++) ?na(stran, m, pesem)];
 
-  PostavitevFx kopija({List<GumbFx>? gumbi, int? strani, NastavitveXy? xy}) =>
-      PostavitevFx(gumbi: gumbi ?? this.gumbi, strani: strani ?? this.strani, xy: xy ?? this.xy);
+  PostavitevFx kopija({List<GumbFx>? gumbi, int? strani, NastavitveXy? xy, String? luci}) => PostavitevFx(
+    gumbi: gumbi ?? this.gumbi,
+    strani: strani ?? this.strani,
+    xy: xy ?? this.xy,
+    luci: luci ?? this.luci,
+  );
 
   /// Shrani gumb (nov ali spremenjen).
   PostavitevFx zGumbom(GumbFx g) => kopija(gumbi: [...gumbi.where((x) => x.id != g.id), g]);
@@ -311,6 +319,7 @@ class PostavitevFx {
     'gumbi': [for (final g in gumbi) g.vJson()],
     'strani': strani,
     if (xy != null) 'xy': xy!.vJson(),
+    if (luci.isNotEmpty) 'luci': jsonDecode(luci),
   });
 }
 

@@ -697,10 +697,15 @@ class _SeznamZaslonState extends State<SeznamZaslon> {
               (napredek != null ? 'Prenašam posodobitev … $napredek %' : 'Na voljo je nova različica (${p.nova}).'),
         ),
         actions: [
-          TextButton(
-            onPressed: napredek != null ? null : p.namesti,
-            child: Text(p.napaka != null ? 'Poskusi znova' : 'Posodobi'),
-          ),
+          if (napredek != null)
+            IconButton(
+              key: const ValueKey('posodobitev-preklici'),
+              tooltip: 'Prekliči posodabljanje',
+              icon: const Icon(Icons.close),
+              onPressed: p.preklici,
+            )
+          else
+            TextButton(onPressed: p.namesti, child: Text(p.napaka != null ? 'Poskusi znova' : 'Posodobi')),
         ],
       ),
       if (napredek != null) LinearProgressIndicator(value: napredek / 100),

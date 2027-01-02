@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../glasba/glasba.dart';
 import '../nastavitve.dart';
 import '../uvodi.dart' show IzhodZvoka, Predvajanje;
+import 'vrstica_nastavitve.dart';
 
 /// Nastavitve → Glasba: predvajanje na tej napravi, izhod, mono, izenačena glasnost, crossfade in playliste.
 class GlasbaNastavitveZaslon extends StatefulWidget {
@@ -95,7 +96,7 @@ class _GlasbaNastavitveZaslonState extends State<GlasbaNastavitveZaslon> {
                   title: const Text('Zadnja napaka predvajalnika'),
                   subtitle: SelectableText(g.napaka!),
                 ),
-              ListTile(
+              VrsticaNastavitve(
                 title: const Text('Zvočni izhod'),
                 trailing: DropdownButton<String>(
                   value: izhodi.any((i) => i.id == n.glasbaIzhod) ? n.glasbaIzhod : '',
@@ -125,7 +126,7 @@ class _GlasbaNastavitveZaslonState extends State<GlasbaNastavitveZaslon> {
                 value: n.glasbaIzenaci,
                 onChanged: n.nastaviGlasbaIzenaci,
               ),
-              ListTile(
+              VrsticaNastavitve(
                 title: const Text('Fade ob predvajaj in pavza'),
                 subtitle: const Text('Glasba se postopno začne in utihne; v makru izjema, npr. »GLASBA pavza 0s«'),
                 trailing: DropdownButton<int>(
@@ -141,7 +142,7 @@ class _GlasbaNastavitveZaslonState extends State<GlasbaNastavitveZaslon> {
                   onChanged: (v) => n.nastaviGlasbaFade(v ?? 2000),
                 ),
               ),
-              ListTile(
+              VrsticaNastavitve(
                 title: const Text('Crossfade (privzeto)'),
                 subtitle: const Text('Naslednja pesem se začne pred koncem prejšnje'),
                 trailing: DropdownButton<int>(
