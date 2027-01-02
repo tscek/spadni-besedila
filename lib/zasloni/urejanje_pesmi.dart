@@ -443,6 +443,9 @@ class _UrejanjePesmiZaslonState extends State<UrejanjePesmiZaslon> with OdprtoUr
                     vsebina: _vsebina,
                     casovnica: _vnosi['Časovnica']!,
                     casi: _vnosi['Playback časi']!,
+                    pisava: (double.tryParse(_vnosi['Pisava']!.text.replaceAll(',', '.')) ?? 22)
+                        .clamp(12, 64)
+                        .toDouble(),
                   )
                 else
                   const Center(child: Text('Časovnico urejaš, ko pesem shraniš.')),

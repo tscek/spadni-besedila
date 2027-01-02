@@ -350,6 +350,12 @@ class Nastavitve extends ChangeNotifier {
   /// Obrni levo-desno (kamera gleda proti tebi, luč pa od odra).
   bool goboObrniX = false;
 
+  /// Za koliko stopinj obrneš glavo levo ali desno do roba pada (gor-dol 60 % tega).
+  double goboRazpon = 25;
+
+  /// Glajenje gibanja gobo z obrazom: 0.05 zelo mehko, 1 brez glajenja.
+  double goboGlajenje = 0.3;
+
   /// Ta naprava (če ji administrator dovoli) odpre pesem vsem; izklopljeno = pesmi odpira le zase.
   bool posiljamObracanje = true;
 
@@ -646,6 +652,8 @@ class Nastavitve extends ChangeNotifier {
     tempoKanal = (p.getInt('tempo_kanal') ?? 0).clamp(0, 2);
     kameraGobo = p.getBool('kamera_gobo') ?? false;
     goboObrniX = p.getBool('gobo_obrni_x') ?? false;
+    goboRazpon = (p.getDouble('gobo_razpon') ?? 25).clamp(8, 45).toDouble();
+    goboGlajenje = (p.getDouble('gobo_glajenje') ?? 0.3).clamp(0.05, 1).toDouble();
     posiljamObracanje = p.getBool(_posiljam) ?? d.posiljamObracanje;
     sprejemamObracanje = p.getBool(_sprejemam) ?? d.sprejemamObracanje;
     rezervniVodja = p.getBool(_rezerva) ?? d.rezervniVodja;
@@ -960,6 +968,16 @@ class Nastavitve extends ChangeNotifier {
   Future<void> nastaviGoboObrniX(bool v) {
     goboObrniX = v;
     return _shrani((p) => p.setBool('gobo_obrni_x', v));
+  }
+
+  Future<void> nastaviGoboRazpon(double v) {
+    goboRazpon = v;
+    return _shrani((p) => p.setDouble('gobo_razpon', v));
+  }
+
+  Future<void> nastaviGoboGlajenje(double v) {
+    goboGlajenje = v;
+    return _shrani((p) => p.setDouble('gobo_glajenje', v));
   }
 
   Future<void> nastaviTempoIzZvoka(bool v) {

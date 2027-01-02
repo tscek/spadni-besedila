@@ -139,7 +139,7 @@ class _XyPadState extends State<XyPad> {
               onPanEnd: (_) => _posiljalec.konec(),
               child: CustomPaint(
                 size: const Size.square(stranica),
-                painter: _XySlikar(_v, tema.colorScheme.primary, tema.colorScheme.surfaceContainerHighest),
+                painter: XySlikar(_v, tema.colorScheme.primary, tema.colorScheme.surfaceContainerHighest),
               ),
             ),
           const SizedBox(height: 6),
@@ -180,8 +180,9 @@ class _XyPadState extends State<XyPad> {
   }
 }
 
-class _XySlikar extends CustomPainter {
-  _XySlikar(this.v, this.barva, this.ozadje);
+/// Ploskev XY pada s piko (v: 0–1, zgoraj levo 0,0).
+class XySlikar extends CustomPainter {
+  XySlikar(this.v, this.barva, this.ozadje);
 
   final Offset v;
   final Color barva;
@@ -209,5 +210,5 @@ class _XySlikar extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_XySlikar o) => o.v != v || o.barva != barva || o.ozadje != ozadje;
+  bool shouldRepaint(XySlikar o) => o.v != v || o.barva != barva || o.ozadje != ozadje;
 }

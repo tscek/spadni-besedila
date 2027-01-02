@@ -3,29 +3,40 @@ import 'dart:ui' show Size;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 import '../midi/luci.dart';
+import '../midi/midi.dart';
 import '../midi/ukazi.dart';
+import '../midi/xy.dart';
 import '../nastavitve.dart';
+import '../zasloni/drsnik.dart' show ukazDrsnika;
 import '../zvok_spila.dart';
 
 /// Smer glave → XY gobo luči (0–127). Prvih nekaj sličic določi sredino (kamor gledaš ob vklopu = sredina
-/// pada), nato glajenje, da se luč ne trese. Levo-desno ±25°, gor-dol ±15° pokrije ves pad.
+/// pada), nato glajenje, da se luč ne trese. Levo-desno ±[razpon]°, gor-dol 60 % tega pokrije ves pad.
 class SledenjeGlave {
-  SledenjeGlave({this.obrniX = false, this.glajenje = 0.3});
+  SledenjeGlave({this.obrniX = false, this.glajenje = 0.3, this.razpon = 25});
 
-  final bool obrniX;
-  final double glajenje;
+  bool obrniX;
+  double glajenje;
+  double razpon;
 
   static const _umeri = 5;
-  static const _razponX = 25.0;
-  static const _razponY = 15.0;
 
   final _zacetek = <(double, double)>[];
   double? _sx, _sy;
   double? _x, _y;
   int? _zadnjiX, _zadnjiY;
+
+  /// Znova določi sredino (kamor gledaš v naslednjih sličicah).
+  void ponastavi() {
+    _zacetek.clear();
+    _sx = _sy = null;
+    _x = _y = null;
+    _zadnjiX = _zadnjiY = null;
+  }
 
   /// Nova lega glave (stopinje: [levoDesno] kot headEulerAngleY, [gorDol] kot headEulerAngleX).
   /// Vrne novi vrednosti pada, ko se spremenita, sicer null.
@@ -36,8 +47,8 @@ class SledenjeGlave {
       _sx = _zacetek.map((e) => e.$1).reduce((a, b) => a + b) / _zacetek.length;
       _sy = _zacetek.map((e) => e.$2).reduce((a, b) => a + b) / _zacetek.length;
     }
-    final dx = ((levoDesno - _sx!) / _razponX).clamp(-1.0, 1.0) * (obrniX ? -1 : 1);
-    final dy = ((gorDol - _sy!) / _razponY).clamp(-1.0, 1.0);
+    final dx = ((levoDesno - _sx!) / razpon).clamp(-1.0, 1.0) * (obrniX ? -1 : 1);
+    final dy = ((gorDol - _sy!) / (razpon * 0.6)).clamp(-1.0, 1.0);
     final cx = 63.5 + 63.5 * dx;
     final cy = 63.5 + 63.5 * dy;
     _x = _x == null ? cx : _x! + glajenje * (cx - _x!);
@@ -49,11 +60,23 @@ class SledenjeGlave {
     _zadnjiY = y;
     return (x, y);
   }
+
+  bool get umerjeno => _sx != null;
+}
+
+/// Skupina XY pada za levi ('L') ali desni ('D') gobo: ime vsebuje »gobo« in »lev« oz. »des«.
+SkupinaXy? skupinaGoba(List<SkupinaXy> skupine, String stran) {
+  final kljuc = stran == 'D' ? 'des' : 'lev';
+  return skupine.where((s) {
+    final i = s.ime.toLowerCase();
+    return i.contains('gobo') && i.contains(kljuc);
+  }).firstOrNull;
 }
 
 /// Gobo luč vodi obraz pred kamero te naprave (Android). Vklop z nožnim stikalom ali makrom
 /// »LUCI obraz L|D|stop« (na špilu ga dobi naprava s kljukico »Kamera za gobo«); izklopi se ob naslednjem
-/// presetu luči. Ukaza gresta na pad GOBO L (CC 54/55) ali GOBO D (CC 56/57) na kanalu luči.
+/// presetu luči. Ukaza gresta na skupino XY pada »Levi gobo« / »Desni gobo« (kot pad), brez nje pa na
+/// GOBO L (CC 54/55) ali GOBO D (CC 56/57) na kanalu luči.
 class ObrazGobo extends ChangeNotifier {
   static ObrazGobo aplikacija = ObrazGobo();
 
@@ -62,9 +85,22 @@ class ObrazGobo extends ChangeNotifier {
   /// 'L' ali 'D', ko teče.
   String? stran;
   String? napaka;
+
+  /// Zadnja napaka zaznave obraza (za preizkus).
+  String? napakaZaznave;
   (int, int)? zadnje;
 
+  /// Ali je na zadnji sličici obraz (za preizkus v nastavitvah).
+  bool obrazNajden = false;
+
+  /// Kamera, ko teče (predogled v nastavitvah).
+  CameraController? get kamera => _kamera;
+
+  /// Ali je sredina že določena (prvih 5 sličic z obrazom).
+  bool get umerjeno => _sledenje?.umerjeno ?? false;
+
   CameraController? _kamera;
+  Timer? _zamujeno;
   FaceDetector? _zaznava;
   SledenjeGlave? _sledenje;
   bool _delam = false;
@@ -102,7 +138,9 @@ class ObrazGobo extends ChangeNotifier {
       _kamera = c;
       await c.initialize();
       _zaznava = FaceDetector(options: FaceDetectorOptions(performanceMode: FaceDetectorMode.fast));
-      _sledenje = SledenjeGlave(obrniX: Nastavitve.aplikacija.goboObrniX);
+      final n = Nastavitve.aplikacija;
+      _sledenje = SledenjeGlave(obrniX: n.goboObrniX, glajenje: n.goboGlajenje, razpon: n.goboRazpon);
+      notifyListeners();
       await c.startImageStream((slika) => _slika(slika, spredaj));
     } catch (e) {
       napaka = 'Kamera ne dela: $e';
@@ -118,7 +156,7 @@ class ObrazGobo extends ChangeNotifier {
         bytes: slika.planes.first.bytes,
         metadata: InputImageMetadata(
           size: Size(slika.width.toDouble(), slika.height.toDouble()),
-          rotation: InputImageRotationValue.fromRawValue(opis.sensorOrientation) ?? InputImageRotation.rotation270deg,
+          rotation: InputImageRotationValue.fromRawValue(_obrat(opis)) ?? InputImageRotation.rotation270deg,
           format: InputImageFormat.nv21,
           bytesPerRow: slika.planes.first.bytesPerRow,
         ),
@@ -126,26 +164,80 @@ class ObrazGobo extends ChangeNotifier {
       final obrazi = await _zaznava!.processImage(vhod);
       final o = obrazi.isEmpty ? null : obrazi.reduce((a, b) => a.boundingBox.width >= b.boundingBox.width ? a : b);
       final yaw = o?.headEulerAngleY, pitch = o?.headEulerAngleX;
-      if (yaw == null || pitch == null) return;
-      final xy = _sledenje?.obdelaj(yaw, pitch);
+      final najden = yaw != null && pitch != null;
+      if (najden != obrazNajden) {
+        obrazNajden = najden;
+        notifyListeners();
+      }
+      if (!najden) return;
+      final t = _sledenje;
+      if (t == null) return;
+      final n = Nastavitve.aplikacija;
+      t
+        ..obrniX = n.goboObrniX
+        ..glajenje = n.goboGlajenje
+        ..razpon = n.goboRazpon;
+      final bilo = t.umerjeno;
+      final xy = t.obdelaj(yaw, pitch);
+      if (t.umerjeno != bilo) notifyListeners();
       if (xy == null) return;
       zadnje = xy;
-      // Največ ~15 sporočil na sekundo (špil, MIDI).
+      notifyListeners();
+      // Največ ~15 sporočil na sekundo (špil, MIDI); zadnja lega gre vedno ven.
       final zdaj = DateTime.now();
-      if (zdaj.difference(_poslano).inMilliseconds < 66) return;
+      final cakaj = 66 - zdaj.difference(_poslano).inMilliseconds;
+      if (cakaj > 0) {
+        _zamujeno ??= Timer(Duration(milliseconds: cakaj), () {
+          _zamujeno = null;
+          if (stran != null && zadnje != null) {
+            _poslano = DateTime.now();
+            _poslji(zadnje!);
+          }
+        });
+        return;
+      }
       _poslano = zdaj;
       _poslji(xy);
-      notifyListeners();
-    } catch (_) {
+    } catch (e) {
       // Posamezna sličica brez obraza ali napaka zaznave: naslednja.
+      napakaZaznave = '$e';
     } finally {
       _delam = false;
     }
   }
 
+  /// Obrat slike za ML Kit: sprednja kamera + lega naprave (tablica ležeče).
+  int _obrat(CameraDescription opis) {
+    final lega = switch (_kamera?.value.deviceOrientation) {
+      DeviceOrientation.landscapeLeft => 90,
+      DeviceOrientation.portraitDown => 180,
+      DeviceOrientation.landscapeRight => 270,
+      _ => 0,
+    };
+    return opis.lensDirection == CameraLensDirection.front
+        ? (opis.sensorOrientation + lega) % 360
+        : (opis.sensorOrientation - lega + 360) % 360;
+  }
+
+  /// Sredina = kamor gledaš zdaj.
+  void sredina() {
+    _sledenje?.ponastavi();
+    notifyListeners();
+  }
+
   void _poslji((int, int) xy) {
-    final ccX = stran == 'D' ? 56 : 54;
     final k = knjiznica?.call();
+    final s = stran;
+    if (k != null && s != null) {
+      if (skupinaGoba(Midi.aplikacija.xy.skupine, s) case final sk?) {
+        final ux = ukazDrsnika(k, sk.x, xy.$1), uy = ukazDrsnika(k, sk.y, xy.$2);
+        if (ux != null && uy != null) {
+          ZvokSpila.aplikacija.posljiMidi([ux, uy], surovo: true);
+          return;
+        }
+      }
+    }
+    final ccX = stran == 'D' ? 56 : 54;
     String izhod(int cc) =>
         k?.ukazi
             .where((u) => u.kanal == ShranjeneLuci.kanal && u.vrsta == VrstaUkaza.cc && u.stevilka == cc)
@@ -171,6 +263,10 @@ class ObrazGobo extends ChangeNotifier {
     final z = _zaznava;
     _zaznava = null;
     _sledenje = null;
+    _zamujeno?.cancel();
+    _zamujeno = null;
+    obrazNajden = false;
+    napakaZaznave = null;
     final bil = stran != null;
     stran = null;
     zadnje = null;

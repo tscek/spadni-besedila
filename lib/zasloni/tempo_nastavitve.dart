@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 
@@ -90,6 +92,36 @@ class _VirTempaState extends State<VirTempa> {
                 onSelectionChanged: (s) async {
                   await n.nastaviTempoVhod(n.tempoVhod, n.tempoVhodIme, s.first);
                   await p.uskladi();
+                },
+              ),
+            ),
+            ListTile(
+              key: const ValueKey('tempo-nivo'),
+              title: const Text('Signal'),
+              subtitle: ValueListenableBuilder<double>(
+                valueListenable: p.nivo,
+                builder: (context, v, _) {
+                  // dB od -60 do 0 na trak; rdeče pri prenasičenju, oranžno pretih.
+                  final db = v <= 0 ? -60.0 : (20 * math.log(v) / math.ln10).clamp(-60.0, 0.0);
+                  final delez = (db + 60) / 60;
+                  final barva = db > -1 ? Colors.red : (db < -40 ? Colors.orange : Colors.green);
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(value: delez, minHeight: 10, color: barva),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 64,
+                        child: Text(
+                          p.tece ? (v <= 0 ? 'tišina' : '${db.round()} dB') : 'ne posluša',
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  );
                 },
               ),
             ),

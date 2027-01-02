@@ -116,6 +116,10 @@ void main() {
     );
     await t.pump();
     expect(IzvajanjeCasovnice.aplikacija.zaustavljeno, 1);
+    // Vrstice se prelomijo kot na zaslonu pesmi (širina strani 600 brez robov), nato pomanjšajo.
+    final vrstica = find.ancestor(of: find.textContaining('Prva vrstica'), matching: find.byType(SizedBox)).first;
+    expect(t.getSize(vrstica).width, 568);
+    expect(find.ancestor(of: find.textContaining('Prva vrstica'), matching: find.byType(FittedBox)), findsOneWidget);
     // Na pavzi dodan ukaz gre na trenutni čas (0).
     await t.enterText(find.byKey(const ValueKey('casovnica-iskanje')), 'XR mute 2 on');
     await t.testTextInput.receiveAction(TextInputAction.done);

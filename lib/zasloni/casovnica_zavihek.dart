@@ -13,6 +13,7 @@ import '../midi/ukazi.dart';
 import '../models.dart';
 import '../uvodi.dart';
 import 'midi_zaslon.dart' show IkonaKoraka, izberiMidi;
+import 'besedilo_risanje.dart' show BesediloZRisanjem;
 import 'pesem_zaslon.dart' show BesediloPogled;
 import 'urejanje_uvoda.dart' show casUvoda;
 import 'vnos_predlogi.dart';
@@ -29,6 +30,7 @@ class CasovnicaZavihek extends StatefulWidget {
     required this.vsebina,
     required this.casovnica,
     required this.casi,
+    this.pisava = 22,
   });
 
   final Baza baza;
@@ -42,9 +44,15 @@ class CasovnicaZavihek extends StatefulWidget {
   final TextEditingController casovnica;
   final TextEditingController casi;
 
+  /// Pisava pesmi: vrstice se prelomijo natanko kot na zaslonu pesmi (stran širine 600), nato pomanjšajo.
+  final double pisava;
+
   @override
   State<CasovnicaZavihek> createState() => _CasovnicaZavihekState();
 }
+
+/// Širina vrstice na zaslonu pesmi: stran 600 minus robova 16.
+const _sirinaVrstice = BesediloZRisanjem.sirinaStrani - 32;
 
 class _CasovnicaZavihekState extends State<CasovnicaZavihek> {
   late List<DogodekCasovnice> _dogodki = Casovnica.izBesedila(widget.casovnica.text).dogodki;
@@ -339,7 +347,7 @@ class _CasovnicaZavihekState extends State<CasovnicaZavihek> {
     final cas = _cas;
     final trenutna = CasiVrstic(_casi, zamik: _zamik).vrsticaOb(cas);
     final naslednja = _oznacujem ? _naslednja : null;
-    final pogled = BesediloPogled.vrstice(context, widget.vsebina.value.text, 20);
+    final pogled = BesediloPogled.vrstice(context, widget.vsebina.value.text, widget.pisava);
     return NaMidi(
       dejanje: _dejanje,
       child: LayoutBuilder(
@@ -377,7 +385,14 @@ class _CasovnicaZavihekState extends State<CasovnicaZavihek> {
                                         style: TextStyle(fontSize: 10, color: barve.outline),
                                       ),
                                     ),
-                                    Expanded(child: pogled[i]),
+                                    Expanded(
+                                      // Enako kot zaslon pesmi: širina strani brez robov, nato pomanjšano na prostor.
+                                      child: FittedBox(
+                                        fit: BoxFit.fitWidth,
+                                        alignment: Alignment.topLeft,
+                                        child: SizedBox(width: _sirinaVrstice, child: pogled[i]),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),

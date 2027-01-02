@@ -24,6 +24,9 @@ class PoslusanjeTempa extends ChangeNotifier {
   double? _objavljen;
   String? napaka;
 
+  /// Vrh signala izbranega kanala v zadnjem kosu (0–1), za merilnik v nastavitvah.
+  final nivo = ValueNotifier<double>(0);
+
   bool get tece => _narocnina != null;
 
   /// Zaznani tempo (null: ni še zaznan ali vir molči).
@@ -85,6 +88,7 @@ class PoslusanjeTempa extends ChangeNotifier {
     final v = ByteData.sublistView(b);
     final vzorcev = b.lengthInBytes ~/ 4;
     final mono = Float64List(vzorcev);
+    var vrh = 0.0;
     for (var i = 0; i < vzorcev; i++) {
       final l = v.getInt16(i * 4, Endian.little) / 32768;
       final d = v.getInt16(i * 4 + 2, Endian.little) / 32768;
@@ -93,7 +97,11 @@ class PoslusanjeTempa extends ChangeNotifier {
         1 => d,
         _ => (l + d) / 2,
       };
+      final a = mono[i].abs();
+      if (a > vrh) vrh = a;
     }
+    // Hitro gor, počasi dol.
+    nivo.value = vrh >= nivo.value ? vrh : nivo.value * 0.85 + vrh * 0.15;
     z.dodaj(mono);
     final t = z.bpm;
     if ((t == null) != (_objavljen == null) || (t != null && (t - _objavljen!).abs() >= 0.3)) {
@@ -109,6 +117,7 @@ class PoslusanjeTempa extends ChangeNotifier {
     _snemalnik = null;
     _zaznava = null;
     _objavljen = null;
+    nivo.value = 0;
     if (r != null) {
       try {
         await r.stop();
